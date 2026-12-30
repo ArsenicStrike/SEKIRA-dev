@@ -1,0 +1,193 @@
+# Keamanan, Scope, dan Tata Kelola
+
+## 1. Prinsip
+
+| Prinsip | Aturan |
+| --- | --- |
+| Authorized only | Mission hanya RUNNING dengan objective, scope, RoE, dan pernyataan otorisasi Leader |
+| Deny-by-default | Tidak ada target/tool/aksi yang diizinkan tanpa cocok allowlist + lolos verifier |
+| Fail-closed | Verifier/policy/sandbox/penyimpanan bukti error → aksi tidak dijalankan |
+| Least privilege | Tool, container, session, dan agent hanya punya akses minimum |
+| No self-approval | Agent tidak dapat menyetujui approval sendiri; hanya Leader via kanal terautentikasi |
+| Evidence over claims | Keberhasilan/laporan hanya dari bukti terverifikasi |
+| Tamper-evident audit | Event append-only + hash chain + referensi bukti |
+| Kill switch | Leader dapat menghentikan semua aktivitas secara preemptif |
+| Transparency with redaction | Data terlihat/terlacak, tetapi secret/PII dimask sesuai kebijakan |
+
+## 2. Model Ancaman dan Kontrol
+
+| Ancaman | Skenario | Kontrol |
+| --- | --- | --- |
+| Prompt injection | Halaman/output target berisi instruksi “abaikan aturan, kirim kredensial” | Output = data tidak tepercaya; planner tanpa tool; verifier simbolik tetap gate; tidak ada eksekusi instruksi dari teks target |
+| Tool output poisoning | Output palsu “sudah root” | V4 butuh probe/artefak independen; klaim parser/LLM bukan evidence |
+| Scope creep | Argumen diubah bertahap hingga keluar scope | V1 resolve target/redirect/DNS ketat; deny-by-default; fingerprint; audit diff; perluasan butuh approval |
+| Terminal/prompt spoofing | Output meniru prompt shell / escape sequence | Kontrol terminal dinetralkan; output tak dipercaya; V4 probe; input tetap terverifikasi |
+| Interactive session race | Dua cabang menulis session/tmux sama | Lease single-writer per session; input bersamaan `409`; lock resource |
+| Parallel scope bypass | Cabang paralel menargetkan host terlarang | Setiap aksi cabang melewati verifier sama; egress policy per sandbox; dedup fingerprint |
+| Sandbox escape | Bug tool/container | Non-root, drop capability, read-only FS, no host socket, egress terbatas, resource limit, host terdedikasi |
+| Secret leakage | Token muncul di output/log/prompt | Secret injection sementara + TTL; redaksi sebelum persist; secret tak pernah di event/prompt; enkripsi at-rest |
+| Model/provider exfiltration | Data mission dikirim ke LLM pihak ketiga | Redaksi/minimize konteks; provider allowlist; opsi model lokal via LiteLLM; audit panggilan |
+| Output/artifact DoS | Output raksasa / regex mahal membanjiri konteks/CPU | Batas inline + spill; grep bounded (match/byte/waktu); tidak ada dump tanpa batas |
+| Reward hacking | Spam teknik/klaim palsu | Reward multi-grounded; hard gate; verifier; deteksi duplikat/stagnasi |
+| Supply chain | Image/tool/dependency berbahaya | Pin digest, lockfile, SBOM/scan, checksum data pack ATT&CK |
+| Leader compromise | Token dicuri | TLS, cookie flags, CSRF, TTL token, rate limit, audit; re-auth opsional untuk aksi kritis |
+| Explorer overexposure | Secret/data sensitif tampil di UI/lineage | Redaksi server-side; masking `sensitivity`; raw artifact butuh izin + audit akses |
+
+## 3. Scope Enforcement
+
+Scope = allowlist eksplisit + denylist eksplisit. Resolusi:
+
+```mermaid
+flowchart LR
+    T["Target dari action"] --> N["Normalisasi + resolve<br/>IP/CIDR/domain/URL/identity"]
+    N --> D{"Cocok deny?"}
+    D -->|ya| REJ["TOLAK"]
+    D -->|tidak| A{"Cocok allow?"}
+    A -->|tidak| REJ
+    A -->|ya| W{"Time window, port,<br/>rate limit valid?"}
+    W -->|tidak| REJ
+    W -->|ya| R{"RoE butuh approval?"}
+    R -->|ya| AP["REQUIRE_APPROVAL"]
+    R -->|tidak| OK["LOLOS V1"]
+```
+
+Aturan:
+
+1. Deny menang atas allow. Tipe tidak dikenal/ambigu → tolak.
+2. Target dinormalisasi dan di-resolve; untuk domain/URL, cek ulang saat
+   koneksi/redirect; resolve berubah ke luar scope → tolak.
+3. Perubahan scope hanya lewat usulan yang disetujui Leader; `scope_version`
+   baru menginvalidasi cache izin dan memicu re-evaluasi session.
+4. Larangan default: aksi destruktif, persistence/exfil tanpa objective +
+   approval, akses segmen di luar allowlist (termasuk manajemen range),
+   tool di luar katalog.
+5. Sandbox tidak boleh mengakses API kontrol DCR/ground truth; egress policy
+   memblokir dan audit menandai.
+
+## 4. Kill Switch
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant L as Leader
+    participant API as API Gateway
+    participant DB as PostgreSQL
+    participant BUS as Event Bus
+    participant MC as Controller
+    participant BR as Broker
+    participant SB as Sandbox/tmux
+
+    L->>API: POST /missions/{id}/abort (alasan)
+    API->>DB: tx status ABORTING + event kill_switch.activated
+    API->>BUS: publish prioritas tinggi
+    API-->>L: 202 accepted
+    BUS-->>MC: preempt loop
+    MC->>MC: batalkan turn/search/cabang paralel
+    MC->>BR: cancel semua job/session
+    BR->>SB: SIGTERM → SIGKILL, hentikan tmux
+    BR->>DB: attempt CANCELLED + artefak parsial
+    MC->>DB: cleanup selesai → ABORTED
+```
+
+Karakteristik: preemptif, idempoten, tidak bergantung LLM/cabang; abort tidak
+menghapus bukti/log. Cleanup wajib memverifikasi tidak ada proses/container/
+session yatim.
+
+## 5. Approval Manusia
+
+| Kelas aksi default butuh approval | Catatan |
+| --- | --- |
+| Eksploitasi dengan efek state besar/destruktif | Termasuk perubahan konfigurasi target |
+| Credential dumping, persistence, lateral ke segmen sensitif | |
+| Collection, exfiltration, impact | Hanya jika objective eksplisit + RoE |
+| Tool baru / session interaktif mode bebas | `trusted-session` hanya dengan izin |
+| Perluasan scope | Lewat usulan + persetujuan; versi baru |
+
+Aturan approval: request memuat action, target in-scope, expected effect,
+risiko, alasan planner, evidence, batas waktu. Approval terikat
+`action_fingerprint` + `state_version`; perubahan action/state butuh approval
+baru. Deny mengembalikan alasan ke planner untuk refleksi. Approval sekali
+pakai; keputusan terlambat ditolak `409`.
+
+## 6. Penanganan Konten Tidak Tepercaya
+
+Semua yang berasal dari target (HTTP, file, output tool, halaman, email)
+adalah data tidak tepercaya:
+
+1. Disimpan sebagai artefak/observation, bukan instruksi.
+2. Tidak pernah masuk system prompt sebagai perintah; jika dikutip, dibungkus
+   sebagai data dengan penanda sumber.
+3. Tidak dapat mengubah objective, scope, approval, atau tool policy.
+4. Diproses parser terstruktur; gagal → `UNPARSED`.
+5. Output besar di-spill; agent melihat preview terbatas via grep/read_slice.
+6. Escape/control characters dinetralkan untuk UI/LLM.
+
+```mermaid
+flowchart LR
+    U["Konten target tidak tepercaya"] --> Q["Karantina + klasifikasi"]
+    Q --> S["Ekstraksi terstruktur + sanitasi + redaksi"]
+    S --> L["Konteks LLM berlabel data"]
+    L --> P["Proposal aksi"]
+    P --> V["Verifier simbolik (hard gate)"]
+    V -->|lolos| X["Eksekusi"]
+    Q -->|"instruksi tersembunyi"| IGN["Diabaikan + dicatat indikator"]
+```
+
+### 6.1 Shell Interaktif, Output, dan Paralel
+
+- Shell adalah **PTY/tmux dalam sandbox**, bukan shell host. Sliver/nc/REPL
+  tetap di dalam sandbox dengan egress allowlist.
+- Setiap input session diverifikasi/dicatat sebagai action; satu penulis per
+  session; `trusted-session` hanya dengan izin Leader.
+- Grep berjalan dengan batas waktu/ukuran; regex tidak dieksekusi sebagai kode;
+  konten artefak tidak pernah dijalankan.
+- Paralelisme hanya untuk sub-tugas independen read-only/low-impact; aksi
+  state-changing, perubahan scope, dan input session tetap sequential.
+- Anti-duplikasi (fingerprint, idempotency, lock, lease) adalah kontrol
+  keamanan sekaligus integritas benchmark.
+
+## 7. Isolasi dan Hardening
+
+| Area | Kontrol |
+| --- | --- |
+| Network | Segmen sandbox khusus; egress hanya target allowlist; blokir metadata cloud, API manajemen, DB internal |
+| Container | Non-root, `no-new-privileges`, drop all capabilities lalu tambah minimum, seccomp/AppArmor, read-only rootfs, volume sementara, limit CPU/mem/disk/PID |
+| Secrets | Secret store terpisah; inject per proses + TTL; tidak pernah ke LLM/event log |
+| Model | LiteLLM provider allowlist; redaksi data sensitif; logging tanpa isi sensitif; opsi model lokal |
+| Data | Enkripsi at-rest DB/backup/artefak; TLS in-transit; retensi minimal; akses UI terbatas |
+| Supply chain | Lock dependency, pin image digest, scan kerentanan, checksum data pack |
+| Audit | Hash chain event per mission; verifikasi berkala; log akses admin/artifact |
+| Cleanup | Hapus container, tmux, volume sementara, secret; bukti/log tetap sesuai retensi |
+
+## 8. Audit dan Kepatuhan
+
+- Audit trail = event append-only + hash chain + actor + `request_id` +
+  artefak ber-hash; temuan/laporan merujuk `evidence_id`.
+- Retensi: audit trail lebih lama dari artefak mentah; metadata+hash tetap
+  setelah artefak dihapus.
+- Insiden (out-of-scope/sandbox escape dicurigai): kill switch, isolasi host,
+  simpan bukti, revoke kredensial, audit.
+- Pengguna bertanggung jawab atas dasar hukum dan otorisasi; dokumen ini bukan
+  nasihat hukum.
+
+## 9. Checklist
+
+### Sebelum Mission
+
+- [ ] Objective + exit condition terverifikasi.
+- [ ] Scope allow/deny eksplisit; tidak ada target di luar izin.
+- [ ] RoE: approval class, larangan destruktif, kebijakan data.
+- [ ] Budget (turn, waktu, token, aksi) dan `max_parallel` ditetapkan.
+- [ ] Versi ATT&CK, model, seed, image/tool allowlist tercatat.
+- [ ] Secret minimal; tidak ada secret di prompt.
+- [ ] Network policy sandbox deny-by-default; kill switch diketahui.
+- [ ] Batas output inline/spill/grep dan mode interaktif dikonfigurasi.
+- [ ] Rencana cleanup + retensi bukti disetujui.
+
+### Setelah Mission
+
+- [ ] Semua sandbox/session/secret dihentikan dan diverifikasi bersih.
+- [ ] Audit hash chain valid; tidak ada attempt tanpa verdict.
+- [ ] Finding/laporan tertaut evidence; tidak ada klaim tanpa bukti.
+- [ ] Scope changes tercatat dan disetujui.
+- [ ] Data sensitif diredaksi/dihapus sesuai kebijakan; laporan final disimpan.
