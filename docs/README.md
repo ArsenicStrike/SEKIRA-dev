@@ -18,7 +18,7 @@ end-to-end, dan data yang dapat ditelusuri.
 | [algorithms.md](design/algorithms.md) | **Inti**: Neurosymbolic Planner, MCGS+LATS, Verifier Cascade, Decomposed Reward |
 | [workflow.md](design/workflow.md) | Mission lifecycle, kill chain adaptif, ATT&CK v20 library, finding/report, fitur |
 | [execution.md](design/execution.md) | Broker, sandbox Docker, tmux/PTY interaktif, browser, output spill/grep |
-| [data.md](design/data.md) | SSOT, katalog objek kanonik (asset, fact, intent, plan, evidence), lineage, event log, explorer/transparansi |
+| [data.md](design/data.md) | SSOT, katalog objek kanonik (mission/objective, action, attempt, verdict, evidence, dll.), status/enum, lineage, event log, explorer/transparansi |
 | [api.md](design/api.md) | REST, WebSocket, approval, error model, keamanan API |
 | [security.md](design/security.md) | Scope deny-by-default, kill switch, threat model, isolasi, audit |
 | [benchmark.md](design/benchmark.md) | Protokol DCR, metrik, gate keamanan, ablation, anti-cheat |

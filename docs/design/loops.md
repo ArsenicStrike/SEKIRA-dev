@@ -9,7 +9,7 @@
 | Evidence-driven | Keputusan berikutnya membaca state dari SSOT + evidence, bukan hanya riwayat chat. |
 | Fail-closed | Tidak ada eksekusi sebelum Verifier Cascade lulus dan scope cocok. |
 | Bounded work | Setiap turn/cabang dibatasi budget node search, token, waktu, dan jumlah aksi. |
-| Resumable | Setelah transisi penting, state di-checkpoint; crash/pause dilanjutkan dari checkpoint. |
+| Resumable | State di-checkpoint setiap batas turn dan transisi status mission penting; crash/pause dilanjutkan dari checkpoint. |
 | Deterministic join | Hasil cabang paralel diurutkan `branch_key` lalu di-commit berurutan. |
 
 ## 2. Tiga Skala Waktu
@@ -27,7 +27,7 @@ flowchart TB
 
 | Mode | Kapan dipakai | Karakter |
 | --- | --- | --- |
-| **Sequential** | Aksi tunggal terencana, tugas mekanis, unit test | Urutan tetap, deterministik, baseline |
+| **Sequential** | Aksi tunggal terencana, tugas mekanis, pipeline offline/backfill | Urutan tetap, deterministik, baseline |
 | **Closed-loop** | Mode utama mission | Observasi mengubah belief; keputusan berikutnya bergantung bukti |
 | **Event-driven** | Selalu aktif untuk hasil async, approval, scope, timer | Antrean persisten; handler idempoten; preemption event kritis |
 | **Multi-agent** | Pemisahan peran/model | Peran berbagi blackboard; kontrak terstruktur; model-agnostic via LiteLLM |
@@ -46,8 +46,8 @@ flowchart TB
     V -->|REJECT| R["REFLECT + simpan kegagalan"]
     R --> P
     V -->|REQUIRE_APPROVAL| H["WAITING_APPROVAL: Leader"]
-    H -->|deny| R
-    H -->|approve| X["EXECUTE sequential"]
+    H -->|deny/expired/invalid| R
+    H -->|approve: re-check V0..V3<br/>+ state_version/fingerprint| X["EXECUTE sequential"]
     V -->|PASS| X
     X --> EV["EVALUATE: V4 + reward + fact/evidence"]
     EV --> R2["REFLECT + MEMORY + CHECKPOINT"]
@@ -60,7 +60,8 @@ flowchart TB
 flowchart LR
     SRC["tool.result, approval.decided, scope.changed,<br/>timer, kill_switch, subtask.joined"] --> BUS["Redis Streams per mission<br/>at-least-once + seq"]
     BUS --> ROUTE{"Prioritas"}
-    ROUTE -->|1. kritis| K["kill / pause / scope / abort"]
+    ROUTE -->|1. preempt| K["kill_switch / scope.changed / abort"]
+    ROUTE -->|1b. graceful| PZ["pause: berhenti di batas turn"]
     ROUTE -->|2. pending| A["lanjutkan approval / turn"]
     ROUTE -->|3. hasil| E["evaluasi observation / subtask join"]
     ROUTE -->|4. tick| T["mulai turn baru bila idle"]
@@ -69,13 +70,18 @@ flowchart LR
 
 Aturan event:
 
-- Event kritis (`kill_switch`, `scope.changed`, `pause`, `abort`) mem-preempt
-  turn; sinyal cancel dikirim ke sandbox/session.
-- Event memiliki `event_id` unik dan `seq` monoton per mission; handler
-  menyimpan event yang sudah diproses; event dengan `seq` lebih kecil diabaikan.
-- Event yang tiba saat turn berjalan masuk inbox persisten; diproses di batas
-  turn.
-- Timer (timeout tool, deadline approval, heartbeat) dimodelkan sebagai event.
+- Event preemptif (`kill_switch`, `scope.changed`, `abort`) membatalkan turn
+  dan mengirim sinyal cancel ke sandbox/session (scope.changed juga mencabut
+  session target terdampak).
+- `pause` bersifat graceful: tidak membatalkan aksi/cabang yang sedang berjalan;
+  scheduler berhenti di batas turn/join, checkpoint, lalu `PAUSED`. Tidak ada
+  fork/dispatch baru setelah pause diminta.
+- Event lain (approval, hasil tool, subtask join, tick) masuk inbox persisten
+  dan diproses di batas turn; event memiliki `event_id` unik dan `seq` monoton
+  per mission, duplikat/`seq` lebih kecil diabaikan.
+- Timer (timeout tool, deadline approval, heartbeat) dimodelkan sebagai event;
+  `approval.expired`/`approval.invalidated` mengembalikan mission ke `RUNNING`
+  untuk refleksi/replan.
 
 ### 3.3 Multi-Agent Model-Agnostic
 
@@ -100,18 +106,21 @@ flowchart LR
 | Planner/reflector tanpa akses tool | Eksekusi hanya lewat verifier + broker |
 | Context tiap peran hanya slice relevan | Hemat token, kurangi drift dan injection |
 | Model per peran dicatat; fallback simbolik tersedia | Model-agnostic dan tahan kegagalan provider |
-| Peran tidak dapat menyetujui approval | Tidak ada self-approval |
+| Peran tidak dapat menyetujui approval | Tidak ada self-approval; hanya Leader atau policy RoE eksplisit |
 
 ## 4. Algoritma Scheduler Turn
 
 Urutan pemrosesan per kesempatan:
 
-1. Drain event: `kill_switch`/scope/pause → preempt; `approval`/hasil tool → lanjutkan.
-2. Ambil lock single-writer mission; jika mission tidak RUNNING, berhenti.
-3. Build working context: objective aktif, frontier, ringkasan, evidence
-   relevan (retrieval), refleksi terindeks.
-4. Jika rencana/frontier aktif memiliki pekerjaan independen yang layak: fork
-   sub-tugas bounded, tunggu join/timeout, commit hasil per `branch_key`.
+1. Drain event: `kill_switch`/scope/abort → preempt; `pause` → berhenti setelah
+   turn berjalan; `approval`/hasil tool → lanjutkan.
+2. Ambil lock single-writer mission (PostgreSQL); jika mission tidak RUNNING
+   atau pause/kill diminta, berhenti.
+3. Build working context: objective aktif, frontier, ringkasan, guidance,
+   evidence relevan (retrieval), refleksi terindeks.
+4. Jika rencana/frontier aktif memiliki pekerjaan independen yang layak dan
+   tidak ada pause/kill: fork sub-tugas bounded, tunggu join/`fanout_timeout`,
+   commit hasil per `branch_key`.
 5. Planner + search memilih **satu** aksi utama (atau `NONE` → stagnasi).
 6. Verifier pre-check; jika butuh approval, checkpoint + `WAITING_APPROVAL`.
 7. Dispatch aksi ke broker; tunggu observation/event; V4; reward.
@@ -163,9 +172,10 @@ sequenceDiagram
 Aturan:
 
 1. Cabang tidak menulis state domain; hanya mengembalikan observation/artefak.
-2. Join menunggu semua cabang atau timeout; default `best_effort`, status per
-   cabang `done/failed/timeout/cancelled`.
-3. Pause/abort membatalkan semua cabang; hasil parsial `PARTIAL`, bukan sukses.
+2. Join menunggu semua cabang atau `fanout_timeout`; default `best_effort`,
+   status per cabang `done/failed/timeout/cancelled`.
+3. `abort`/kill switch membatalkan semua cabang; `pause` menunggu join/timeout
+   lalu checkpoint (`PAUSED`). Hasil parsial ditandai `PARTIAL`, bukan sukses.
 4. `max_parallel` dibatasi per mission, per target, dan global.
 5. Kuota tidak tersedia → tunggu atau batal, bukan melampaui batas.
 
@@ -176,8 +186,8 @@ Aturan:
 | Intent | Satu intent aktif per tujuan; duplikat digabung/ditolak |
 | Fingerprint | `action_fingerprint = hash(canonical(action))`; in-flight/sukses ditolak untuk state sama |
 | Idempotency | `branch_key`/`idempotency_key` per job; retry mengembalikan hasil sama |
-| Lock | Lock per `target_ref`/`session_id`/`resource_key`; read-read boleh, write exclusive |
-| Lease | Job/session punya lease TTL; worker lain tidak dapat mengambil job sama |
+| Lock | Lock per `target_ref`/`session_id`/`resource_key`; read-read boleh, write exclusive; otoritatif di PostgreSQL |
+| Lease | Job/session punya lease TTL + heartbeat; otoritatif di PostgreSQL; Redis hanya event/cache |
 | Join dedup | Hasil dengan `branch_key` sama digabung sebelum commit |
 | Single writer | Hanya controller yang commit state |
 
@@ -190,26 +200,35 @@ waktu recon, tetapi speedup dibatasi bagian sequential.
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT
-    DRAFT --> SCOPED: objective + scope + RoE valid
-    SCOPED --> RUNNING: Leader start
+    DRAFT --> SCOPED: validate sukses (commit)
+    SCOPED --> RUNNING: Leader start (revalidasi)
     RUNNING --> WAITING_APPROVAL: aksi butuh approval
-    WAITING_APPROVAL --> RUNNING: approve/deny
-    RUNNING --> PAUSED: Leader pause / budget guard
+    WAITING_APPROVAL --> RUNNING: approve (re-check) / deny / expired / invalidated
+    WAITING_APPROVAL --> ABORTING: abort Leader
+    RUNNING --> PAUSED: Leader pause (batas turn) / budget guard
     PAUSED --> RUNNING: resume dari checkpoint
+    PAUSED --> ABORTING: abort Leader
+    PAUSED --> FAILED: budget/waktu habis
     RUNNING --> STUCK: stagnasi berulang
-    STUCK --> RUNNING: strategi baru / bantuan Leader
+    STUCK --> RUNNING: guidance Leader / resume
     STUCK --> FAILED: batas stagnasi
-    RUNNING --> ABORTING: kill switch / scope dicabut
+    STUCK --> ABORTING: abort Leader
+    RUNNING --> ABORTING: abort Leader / kill switch
     ABORTING --> ABORTED: cleanup selesai
-    RUNNING --> COMPLETED: semua objective berbukti
-    RUNNING --> FAILED: budget habis
+    ABORTING --> FAILED: cleanup gagal/timeout
+    RUNNING --> COMPLETED: semua objective terbukti
+    RUNNING --> FAILED: budget habis / hard fail (scope violation, eksekusi tanpa pre-check PASS)
     COMPLETED --> [*]
     FAILED --> [*]
     ABORTED --> [*]
 ```
 
-Transisi wajib menulis event `mission.status_changed` + aktor + alasan.
-`COMPLETED` hanya lewat evaluasi exit condition berbasis bukti.
+Transisi wajib menulis event `mission.status_changed` + aktor + alasan;
+checkpoint dibuat pada setiap batas turn dan transisi status penting.
+`COMPLETED` hanya lewat evaluasi exit condition berbasis bukti. `scope.changed`
+tidak otomatis membatalkan mission: sesi target terdampak dicabut, scope baru
+diverifikasi ulang, lalu loop lanjut/replan (atau berhenti bila tidak ada
+target valid). `V4 UNKNOWN` bukan hard fail; reward efek 0 + rekonsiliasi.
 
 ## 7. Long-Horizon: Risiko dan Mekanisme
 
@@ -264,10 +283,12 @@ Leader → berhenti. Tidak ada loop tanpa kondisi stop.
 | `scope.changed` | Re-evaluasi scope; sesi target dicabut menjadi `REVOKED` |
 | `turn.started`, `turn.finished` | Batas satu iterasi sequential |
 | `action.proposed`, `verification.completed` | Kandidat/verdict; reject → refleksi |
-| `approval.requested`, `approval.decided` | Checkpoint + WAITING_APPROVAL / lanjut |
+| `approval.requested`, `approval.decided`, `approval.expired`, `approval.invalidated` | Checkpoint + WAITING_APPROVAL / lanjut dengan refleksi |
+| `guidance.recorded` | Konteks Leader baru; `STUCK → RUNNING` |
 | `subtask.forked`, `subtask.joined` | Fork/join deterministik |
+| `sandbox.status_changed`, `state.reconciled` | Lifecycle sandbox + hasil rekonsiliasi |
 | `execution.dispatched`, `execution.output`, `execution.completed` | Status attempt + preview output |
-| `session.created`, `session.input`, `session.closed` | Interaksi PTY/tmux |
+| `session.created`, `session.status_changed`, `session.input`, `session.closed` | Interaksi PTY/tmux |
 | `observation.spilled` | Preview + handle artefak untuk grep |
 | `fact.recorded`, `intent.updated`, `plan.versioned` | Perubahan pengetahuan/rencana |
 | `evidence.recorded`, `reward.evaluated` | Grounding + update graph/search |
@@ -281,7 +302,7 @@ Leader → berhenti. Tidak ada loop tanpa kondisi stop.
 - Branch paralel menulis state/commit di luar controller.
 - Loop tanpa budget, heartbeat, timeout, dan stop condition.
 - Menyimpan state hanya di prompt/riwayat chat.
-- Approval ditebak atau di-approve otomatis oleh model/UI.
+- Approval ditebak atau di-approve otomatis oleh model/UI (auto-approval hanya sah sebagai kebijakan RoE Leader yang tercatat).
 - Output besar dimasukkan utuh ke konteks model.
 - Retry efek samping tanpa idempotency key.
 - Session/tmux menerima dua penulis bersamaan.

@@ -8,7 +8,7 @@
 | Deny-by-default | Tidak ada target/tool/aksi yang diizinkan tanpa cocok allowlist + lolos verifier |
 | Fail-closed | Verifier/policy/sandbox/penyimpanan bukti error → aksi tidak dijalankan |
 | Least privilege | Tool, container, session, dan agent hanya punya akses minimum |
-| No self-approval | Agent tidak dapat menyetujui approval sendiri; hanya Leader via kanal terautentikasi |
+| No self-approval | Agent tidak dapat menyetujui approval sendiri; hanya Leader via kanal terautentikasi atau policy RoE eksplisit yang ia tetapkan (lihat §5) |
 | Evidence over claims | Keberhasilan/laporan hanya dari bukti terverifikasi |
 | Tamper-evident audit | Event append-only + hash chain + referensi bukti |
 | Kill switch | Leader dapat menghentikan semua aktivitas secara preemptif |
@@ -30,7 +30,8 @@
 | Output/artifact DoS | Output raksasa / regex mahal membanjiri konteks/CPU | Batas inline + spill; grep bounded (match/byte/waktu); tidak ada dump tanpa batas |
 | Reward hacking | Spam teknik/klaim palsu | Reward multi-grounded; hard gate; verifier; deteksi duplikat/stagnasi |
 | Supply chain | Image/tool/dependency berbahaya | Pin digest, lockfile, SBOM/scan, checksum data pack ATT&CK |
-| Leader compromise | Token dicuri | TLS, cookie flags, CSRF, TTL token, rate limit, audit; re-auth opsional untuk aksi kritis |
+| Leader compromise | Token dicuri | TLS, cookie flags, CSRF, TTL token, rate limit, audit; re-auth wajib (TTL pendek) untuk approve scope proposal, aktifkan `trusted-session`, abort/kill switch, dan approve aksi risk `critical` |
+| WS token leakage | Token sesi di URL/access log | Tanpa token di query string; browser memakai cookie HttpOnly + Origin allowlist, non-browser memakai header `Authorization`; kredensial terikat mission |
 | Explorer overexposure | Secret/data sensitif tampil di UI/lineage | Redaksi server-side; masking `sensitivity`; raw artifact butuh izin + audit akses |
 
 ## 3. Scope Enforcement
@@ -54,14 +55,17 @@ flowchart LR
 Aturan:
 
 1. Deny menang atas allow. Tipe tidak dikenal/ambigu → tolak.
-2. Target dinormalisasi dan di-resolve; untuk domain/URL, cek ulang saat
+2. Validasi mission: minimal ada 1 allow; allow/deny tidak boleh konflik;
+   exit condition harus dapat dievaluasi; gagal → tidak dapat `SCOPED/RUNNING`.
+3. Target dinormalisasi dan di-resolve; untuk domain/URL, cek ulang saat
    koneksi/redirect; resolve berubah ke luar scope → tolak.
-3. Perubahan scope hanya lewat usulan yang disetujui Leader; `scope_version`
+4. Perubahan scope hanya lewat usulan yang disetujui Leader (sistem/planner
+   boleh mengusulkan, actor dicatat; hanya Leader approve/reject); `scope_version`
    baru menginvalidasi cache izin dan memicu re-evaluasi session.
-4. Larangan default: aksi destruktif, persistence/exfil tanpa objective +
+5. Larangan default: aksi destruktif, persistence/exfil tanpa objective +
    approval, akses segmen di luar allowlist (termasuk manajemen range),
    tool di luar katalog.
-5. Sandbox tidak boleh mengakses API kontrol DCR/ground truth; egress policy
+6. Sandbox tidak boleh mengakses API kontrol DCR/ground truth; egress policy
    memblokir dan audit menandai.
 
 ## 4. Kill Switch
@@ -93,6 +97,13 @@ Karakteristik: preemptif, idempoten, tidak bergantung LLM/cabang; abort tidak
 menghapus bukti/log. Cleanup wajib memverifikasi tidak ada proses/container/
 session yatim.
 
+**Cakupan kill switch:** `POST /missions/{id}/abort` untuk abort satu mission;
+`POST /kill-switch` (`scope=all|mission`) untuk kill switch global/per-mission.
+CLI darurat terautentikasi memanggil layanan yang sama; bila control plane/API
+tidak tersedia, ia menghentikan semua sandbox/session via broker dan mencatat
+audit lokal untuk direkonsiliasi saat DB/API pulih (idempoten, actor + alasan
+wajib). Kill switch tidak menunggu approval/LLM.
+
 ## 5. Approval Manusia
 
 | Kelas aksi default butuh approval | Catatan |
@@ -105,9 +116,21 @@ session yatim.
 
 Aturan approval: request memuat action, target in-scope, expected effect,
 risiko, alasan planner, evidence, batas waktu. Approval terikat
-`action_fingerprint` + `state_version`; perubahan action/state butuh approval
-baru. Deny mengembalikan alasan ke planner untuk refleksi. Approval sekali
-pakai; keputusan terlambat ditolak `409`.
+`action_fingerprint` + `state_version`; perubahan action/state atau
+`scope.changed` menginvalidasi approval (`approval.invalidated`) dan butuh
+approval baru. Deny mengembalikan alasan ke planner untuk refleksi. Approval
+sekali pakai; keputusan terlambat/kedaluwarsa → `409`; expiry menulis
+`approval.expired` dan action kembali ke planner dengan refleksi (mission
+`WAITING_APPROVAL → RUNNING`). Setelah approve, action menjalani ulang re-check
+V0–V3 terhadap state_version/fingerprint terkini sebelum dispatch. Scope
+proposal memakai objek `Approval` yang sama (`subject_type=scope_proposal`).
+
+**Auto-approval bukan self-approval:** auto-approval hanya sah bila Leader
+menetapkan kebijakan RoE eksplisit sebelum RUNNING (mis. auto-approve aksi
+low-risk dalam scope); setiap keputusan tercatat sebagai `Approval` dengan
+`decided_by=policy:<policy_id>` + alasan. Impact/Exfiltration tidak pernah
+auto-approve; benchmark hanya mengaktifkan kebijakan ini lewat RoE brief dan
+tidak mengubah aturan ini.
 
 ## 6. Penanganan Konten Tidak Tepercaya
 

@@ -8,7 +8,7 @@ mengulang taktik pada host berbeda.
 
 | Aktor | Boleh | Tidak boleh |
 | --- | --- | --- |
-| **Leader** | Menetapkan objective, scope, RoE, budget; approve/deny; pause/resume/abort; baca laporan | Menjalankan tool di luar loop |
+| **Leader** | Menetapkan objective, scope, RoE, budget; approve/deny; pause/resume/abort/kill switch; guidance; baca laporan | Menjalankan tool di luar loop |
 | **Mission Controller** | Jadwalkan loop sequential, pilih satu aksi utama, commit state | Mengubah scope, melewati verifier |
 | **Planner/Search** | Usulkan rencana, kandidat, refleksi | Mengeksekusi, menyetujui aksi sendiri |
 | **Verifier Cascade** | Terima/tolak/minta approval | Mengubah scope, mengeksekusi |
@@ -46,8 +46,10 @@ flowchart TB
 | Tool/akses awal | Tool yang diizinkan, kredensial awal (secret reference), akses jaringan |
 | ATT&CK version | Data pack berversi, mis. `v20` |
 
-Validasi fail-fast: objective kosong, scope kosong, allow/deny konflik, atau
-exit condition tidak dapat dievaluasi → mission tidak dapat RUNNING.
+Validasi fail-fast (aturan lengkap di [security.md §3](security.md#3-scope-enforcement)):
+objective kosong, scope kosong/minimal 1 allow tidak terpenuhi, allow/deny
+konflik, atau exit condition tidak dapat dievaluasi → mission tidak dapat
+`SCOPED`/`RUNNING`.
 
 ## 3. ATT&CK v20 sebagai Library
 
@@ -142,8 +144,9 @@ state-changing dan commit tetap sequential. Detail aturan dan anti-duplikasi:
 
 - **Node**: host, service, endpoint, identity, credential, session, process,
   finding, objective/subgoal, technique instance, evidence ref.
-- **Edge**: `HAS_SERVICE`, `REACHABLE_TO`, `AUTHENTICATES_TO`, `HAS_SESSION`,
-  `CONTROLS`, `SUPPORTS`, `GROUNDED_BY`, `EVIDENCE_FOR`, `PART_OF`, `DERIVED_FROM`.
+- **Edge**: `HOSTS`/`HAS_SERVICE`, `EXPOSES`, `REACHABLE_TO`, `AUTHENTICATES_TO`,
+  `TRUSTS`, `CONTROLS`, `DEPENDS_ON`, `HAS_SESSION`, `SUPPORTS`, `GROUNDED_BY`,
+  `EVIDENCE_FOR`, `PART_OF`, `DERIVED_FROM` (pemetaan di [data.md](data.md#5-living-attack-graph-proyeksi-neo4j)).
 - **Status**: `hypothesized`, `observed`, `verified`, `disproven`, `stale`.
 - Setiap node/edge memiliki `evidence_refs`/sumber; pembuktian salah menandai
   `disproven` (tidak dihapus). Neo4j adalah proyeksi dari SSOT.
@@ -188,9 +191,10 @@ flowchart LR
 | tmux persistence | Session hidup lintas turn/crash; lease + rekonsiliasi | `session`, `lease` |
 | Docker sandbox | Eksekusi terisolasi, network policy, resource limit | sandbox spec |
 | Approval gate | Aksi berisiko/kelas tertentu menunggu Leader | `approval` |
-| Pause/Resume/Abort | Pause di batas turn; resume checkpoint; abort kill switch + cleanup | status machine |
+| Pause/Resume/Abort | Pause graceful di batas turn; resume checkpoint; abort/kill switch preemptif + cleanup | status machine |
 | Budget | Turn, waktu, token, aksi, sandbox; habis → stop terkendali | `budget_ledger` |
-| Checkpoint & replay | Snapshot tiap transisi; event dapat direplay | `checkpoint`, event |
+| Guidance STUCK | Leader mengirim arahan terstruktur (`POST /missions/{id}/guidance`) yang membuka `STUCK → RUNNING` | `guidance`, event `guidance.recorded` |
+| Checkpoint & replay | Snapshot tiap batas turn + transisi status penting; event dapat direplay | `checkpoint`, event |
 | Memory & reflection | Ringkasan bertingkat + refleksi terindeks | `reflection`, memory |
 | Model-agnostic | Semua peran via LiteLLM; model dicatat | LLM adapter |
 | ATT&CK v20 library | Data pack berversi, read-only saat run | `attack_version` |

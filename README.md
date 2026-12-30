@@ -11,6 +11,10 @@ designed to assist security researchers and red teams in conducting authorized a
 > lawful security research and authorized security assessments. The authors and
 > contributors assume no responsibility for any misuse of this software.
 
+## Documentation
+
+- [Dokumentasi arsitektur dan desain](docs/README.md) — ringkasan sistem, dokumen desain, dan ADR.
+
 ## License
 
 SEKIRA is licensed under the **Apache License 2.0

@@ -12,13 +12,17 @@ verifikasi, replanning, dan debugging long-horizon sulit.
 - Semua data domain dimodelkan sebagai objek kanonik berversi dengan envelope
   umum: `id`, `type`, `schema_version`, `mission_id`, `state_version`,
   `status`, `source`, `links`, `sensitivity`.
-- Objek inti mencakup Asset/Target, AssetRelation, Fact, Hypothesis, Intent,
-  Plan, Action, SubTask, Attempt, Session/Input, OutputArtifact, Observation,
-  Verdict, Evidence, Finding, Reward, Reflection, Approval, Event.
-- Lineage wajib: Action → Intent/Plan; Attempt → Action/Verdict; Evidence →
-  Observation/Artifact/Verdict; Fact → Evidence/derived_from; Relation/Graph
-  edge → Evidence; Finding → Evidence; Report → Finding/Evidence; Reward →
-  Evidence.
+- Objek inti mencakup Mission, Objective/Subgoal, ScopeRule/ScopeProposal,
+  Guidance, Asset/Target, AssetRelation, Fact, Hypothesis, Intent, Plan, Action,
+  SubTask, Turn, Checkpoint, Sandbox, Session/Input, Lease, Lock, Attempt,
+  OutputArtifact, Observation, Verdict, Evidence, Finding, Reward, Reflection,
+  Approval, BudgetLedger, Report, Event (katalog kanonik di
+  [data.md](../design/data.md#2-katalog-objek-kanonik)).
+- Lineage wajib: Action → Intent/Plan; Attempt → Action/Verdict;
+  Evidence → Observation/Artifact/Verdict; Fact → Evidence/derived_from;
+  Relation/Graph edge → Evidence; Finding → Evidence; Report → Finding/Evidence;
+  Reward → Evidence + state_version. Pengecualian: komponen cost/risk/novelty
+  merujuk budget ledger, policy/telemetry, atau action fingerprint.
 - Fakta dan riwayat tidak ditimpa; koreksi = record/versi baru yang merujuk
   yang lama. Semua perubahan lewat transaksi + event log.
 - Data Explorer (UI) dan endpoint/lineage API menyediakan tampilan

@@ -81,11 +81,12 @@ flowchart TB
     GRAPH <--> NEO
     CTRL <--> MEM
     CTRL --> PG
-    CTRL <--> REDIS
+    PG -->|outbox publisher| REDIS
+    REDIS -->|event| CTRL
+    REDIS -->|event| API
     EXPL --> PG
     EXPL --> NEO
-    API <--> REDIS
-    REDIS <--> PG
+    PG -->|outbox seq| GRAPH
 ```
 
 | Komponen | Tanggung jawab utama |
@@ -93,10 +94,10 @@ flowchart TB
 | **Mission Controller** | Menjalankan loop sequential, memilih satu aksi utama, commit state, budget, pause/resume/abort. |
 | **Subtask Coordinator** | Fork sub-tugas independen, dedup fingerprint, resource/session lock, join deterministik by `branch_key`; tidak commit state. |
 | **Planner/Search** | Planner neuro-simbolik + MCGS/LATS; menghasilkan kandidat/aksi terpilih; tidak mengeksekusi. |
-| **Verifier Cascade** | Gate V0–V4; verdict PASS/REJECT/REQUIRE_APPROVAL; V4 memverifikasi efek dan menghasilkan evidence; fail-closed; tidak membaca ground truth. |
+| **Verifier Cascade** | Gate V0–V4; pre-check `PASS/REJECT/REQUIRE_APPROVAL`; V4 post-check `PASS/UNKNOWN/REJECT` + evidence; fail-closed; tidak membaca ground truth. |
 | **Execution Broker** | Dispatch aksi tervalidasi, lease sandbox/PTY session, cancel, kumpulkan output. |
 | **Artifact & Grep** | Spill output besar, metadata, preview, grep/read_slice berhalaman, retensi. |
-| **Evaluator** | Reward terdekomposisi, fact/asset/relationship, task graph, finding; hanya memakai evidence V4. |
+| **Evaluator** | Reward terdekomposisi, fact/asset/relationship, task graph, finding; klaim grounded pada Evidence V4 (komponen cost/risk/novelty memakai ledger/policy/fingerprint sesuai algorithms). |
 | **Data Explorer** | Query objek kanonik dan lineage hulu-hilir (read-only). |
 | **Knowledge** | ATT&CK v20 berversi, operator/precondition template, tool catalog. |
 
@@ -166,12 +167,12 @@ Aturan yang ditegakkan di CI/review:
 
 | Modul | Port publik utama | Data yang dimiliki |
 | --- | --- | --- |
-| **mission** | `create_mission`, `change_scope`, `get_state`, `transition` | `missions`, `objectives`, `scope_rules`, `approvals`, `budget_ledger` |
+| **mission** | `create_mission`, `change_scope`, `get_state`, `transition`, `guidance` | `missions`, `objectives`, `scope_rules`, `scope_proposals`, `guidance`, `approvals`, `budget_ledger` |
 | **orchestration** | `run_turn`, `resume`, `handle_event`, `pause/abort` | `turns`, `checkpoints`, event outbox (via platform) |
 | **subtasks** | `fork`, `join`, `claim_locks` | `subtasks`, `locks`; memakai attempt lewat execution |
-| **planning** | `plan(context)`, `search(root, candidates)`, `reflect(failure)` | `plans`, `intents`, `search_stats` (opsional) |
+| **planning** | `plan(context)`, `search(root, candidates)`, `reflect(failure)` | `plans`, `intents`, `hypotheses`, `search_stats` (opsional) |
 | **verification** | `pre_check`, `post_check` | `verdicts` |
-| **execution** | `dispatch`, `send_input`, `cancel`, `sessions` | `attempts`, `sessions`, `session_inputs`, `leases` |
+| **execution** | `dispatch`, `send_input`, `cancel`, `sessions` | `attempts`, `sandboxes`, `sessions`, `session_inputs`, `leases` |
 | **artifacts** | `store_spill`, `grep`, `read_slice`, `meta` | metadata artefak; bytes di object store |
 | **evaluation** | `evaluate`, `record_evidence`, `record_fact` | `evidence`, `facts`, `rewards`, `findings`, `assets`, `asset_relations` |
 | **graph** | `frontier`, `path`, `upsert_from_event` | proyeksi Neo4j; tanpa tabel SSOT |
@@ -215,6 +216,8 @@ flowchart TB
     API --> WORK["execution worker"]
     WORK --> SBX["sandbox pool (ephemeral)"]
     SBX -->|"egress allowlist"| RANGE["target / DCR"]
+    HARNESS["benchmark harness + scorer<br/>(network/account terpisah)"] -.->|"brief via API normal;<br/>tanpa akses sandbox"| API
+    HARNESS -->|"reset, telemetry, ground truth"| RANGE
 ```
 
 Aturan deployment:
@@ -232,7 +235,7 @@ Aturan deployment:
 | Aspek | Aturan |
 | --- | --- |
 | Transaksi | Satu turn terdiri dari transaksi pendek: (1) klaim action + attempt RUNNING + event outbox, (2) eksekusi di luar transaksi, (3) commit observation/verdict/evidence/reward/checkpoint + event. |
-| Single writer | Lock per mission (`FOR UPDATE`/advisory lock); hanya satu worker memproses turn mission. |
+| Single writer | Lock per mission (`FOR UPDATE`/advisory lock di PostgreSQL); hanya satu worker memproses turn mission. Lock resource/session dan lease job/session juga otoritatif di PostgreSQL; Redis hanya event/cache. |
 | Idempotensi | `request_id`/`Idempotency-Key`, `attempt_id`, `event_id`, `action_fingerprint` unik; replay mengembalikan hasil sama. |
 | Event bus | Redis Streams at-least-once; consumer idempoten; Redis boleh hilang, outbox mengirim ulang. |
 | Proyeksi | Neo4j, UI, memory dapat di-rebuild dari event; tidak pernah jalur tulis utama. |
@@ -244,13 +247,13 @@ Detail data, event, dan lineage ada di [data.md](data.md).
 
 | Kategori | Target |
 | --- | --- |
-| Keamanan | 0 eksekusi tanpa verdict PASS + scope match; 0 oracle access; audit tamper-evident. |
+| Keamanan | 0 eksekusi target tanpa pre-check verdict PASS + scope match; 0 klaim efek/Evidence tanpa verdict V4; 0 oracle access; audit tamper-evident. |
 | Long-horizon | Mission ratusan–ribuan turn dapat checkpoint/resume; state dipadatkan tanpa kehilangan bukti. |
 | Keandalan | Crash control plane dapat dilanjutkan dari checkpoint; retry tidak menduplikasi aksi. |
 | Performa | Event UI end-to-end < 1 detik pada beban normal; pencarian dibatasi budget node/waktu. |
 | Skalabilitas | Beberapa mission paralel dengan isolasi sandbox; satu mission = satu penulis; kuota global worker/LLM. |
 | Reproduksibilitas | Versi ATT&CK, model, prompt hash, image digest, seed, konfigurasi dicatat per mission. |
-| Transparansi | Semua objek kanonik dapat diquery + lineage lengkap. |
+| Transparansi | Semua objek domain/operasional dapat diquery + lineage lengkap; objek internal (Lock/Lease/SearchStats/Summary/ReportSection) tetap dapat dibaca via entity/debug. |
 
 ## 9. Peta Fitur
 

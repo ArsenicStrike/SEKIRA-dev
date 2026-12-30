@@ -8,7 +8,7 @@ commit state domain.
 
 | Prinsip | Implementasi |
 | --- | --- |
-| Validated-only | Broker menolak job tanpa `verification_id` PASS untuk `state_version` terkini |
+| Validated-only | Broker menolak job tanpa `pre_verification_id` ber-verdict PASS untuk `state_version` terkini; V4 dicatat sebagai `post_verification_id` |
 | Isolasi | Container ephemeral, non-root, drop capability, read-only rootfs bila mungkin, resource limit |
 | Egress | Default deny; hanya target allowlist via proxy/segmen; DNS/IP konsisten dengan V1 |
 | Persistensi | tmux/PTY session dengan `session_id`, lease, TTL, status |
@@ -33,30 +33,51 @@ flowchart LR
 
 ## 2. Sandbox dan Session Lifecycle
 
+Dua objek terpisah: **Sandbox** (container) dan **Session** (tmux/PTY/browser
+di dalamnya). Sandbox boleh hidup tanpa session aktif; session selalu terikat
+satu `sandbox_id`.
+
 ```mermaid
 stateDiagram-v2
     [*] --> REQUESTED
     REQUESTED --> PROVISIONING
     PROVISIONING --> READY: image + network policy siap
     PROVISIONING --> FAILED
-    READY --> RUNNING
-    RUNNING --> COLLECTING: exit / timeout / stream selesai
-    COLLECTING --> READY: sesi masih dipakai
-    COLLECTING --> SUSPENDED: tmux dipertahankan (lease aktif)
-    SUSPENDED --> READY: attach/resume
+    READY --> RUNNING: attempt/session aktif
+    RUNNING --> READY: attempt/session selesai
     READY --> DESTROYED: selesai / TTL habis
-    SUSPENDED --> DESTROYED: lease habis
     RUNNING --> FAILED: crash / OOM
     FAILED --> DESTROYED
     DESTROYED --> [*]
 ```
 
-| Objek | Peran | Aturan |
+```mermaid
+stateDiagram-v2
+    [*] --> ALIVE: dibuat dari evidence akses + lease
+    ALIVE --> SUSPENDED: idle / akhir turn (tmux tetap hidup)
+    SUSPENDED --> ALIVE: attach / input
+    ALIVE --> LOST: tmux/proses hilang
+    SUSPENDED --> LOST: tmux/proses hilang
+    LOST --> ALIVE: probe ulang berhasil (akses masih ada)
+    LOST --> CLOSED: cleanup / tidak dapat dipulihkan
+    ALIVE --> REVOKED: scope berubah / target dicabut
+    SUSPENDED --> REVOKED: scope berubah / target dicabut
+    ALIVE --> CLOSED: ditutup / cleanup
+    SUSPENDED --> CLOSED: ditutup / cleanup
+    REVOKED --> [*]
+    CLOSED --> [*]
+```
+
+| Objek | Peran | Field/aturan |
 | --- | --- | --- |
-| **Sandbox** | Unit isolasi container | Satu mission tidak berbagi filesystem dengan mission lain; TTL + cleanup |
-| **Session** | Konteks hidup: `tmux_shell`, `sliver`, `nc_listener`, `browser`, `repl` | `session_id`, `sandbox_id`, `target_ref`, `kind`, status `ALIVE/SUSPENDED/LOST/REVOKED/CLOSED`, `lease_expires_at`, `created_from_evidence` |
-| **Lease** | Hak akses sementara ke session | Diambil broker sebelum attach; heartbeat; session single-writer; orphan dibersihkan |
-| **Rekonsiliasi** | Cocokkan lease DB vs tmux hidup setelah crash | Session valid dilanjutkan; orphan `ORPHANED`/`LOST` |
+| **Sandbox** | Unit isolasi container | `sandbox_id`, `mission_id`, `image_digest`, `status`, `network_policy_ref`, `created_at`, `destroyed_at` (skema di [data.md](data.md#2-katalog-objek-kanonik)); satu mission tidak berbagi filesystem dengan mission lain; TTL + cleanup |
+| **Session** | Konteks hidup: `tmux_shell`, `sliver`, `nc_listener`, `browser`, `repl` | `session_id`, `sandbox_id`, `target_ref`, `principal`, `kind`, `status`, `lease_expires_at`, `created_from_evidence`; status `ALIVE/SUSPENDED/LOST/REVOKED/CLOSED` |
+| **Lease** | Hak waktu job/session/attempt | Diambil broker sebelum attach; heartbeat + TTL; otoritatif di PostgreSQL; session single-writer; orphan dibersihkan |
+| **Rekonsiliasi** | Cocokkan lease DB vs tmux hidup setelah crash | Session valid dilanjutkan; orphan `LOST`/`CLOSED`; event `state.reconciled` |
+
+Pemetaan: sandbox `FAILED`/`DESTROYED` → semua Session di dalamnya menjadi
+`LOST` lalu `CLOSED`/`REVOKED` saat cleanup; tidak ada Session `ALIVE` tanpa
+Sandbox `READY`/`RUNNING`.
 
 ### 2.1 Spawn Shell “Jika Pwned”
 
@@ -211,10 +232,15 @@ Kontrak observation spill (JSON):
   "observation_id": "obs_5",
   "attempt_id": "att_12",
   "artifact_id": "art_9",
+  "status": "SPILLED",
+  "parsed": null,
   "truncated": true,
-  "total_bytes": 482113,
   "inline_preview": "...preview terbatas...",
-  "handle": { "tool": "artifact.grep", "artifact_id": "art_9", "line_count": 12034 }
+  "spill": {
+    "total_bytes": 482113,
+    "line_count": 12034,
+    "handle": { "tool": "artifact.grep", "artifact_id": "art_9" }
+  }
 }
 ```
 
@@ -241,10 +267,15 @@ tetap utuh, dan informasi yang di-truncate selalu punya handle ke artefak.
 | `uri`, `redaction`, `retention` | Lokasi object store + kebijakan |
 | `created_at`, `source` | Waktu + asal |
 
-- Redaksi secret/PII dilakukan sebelum persistensi sesuai RoE; hash dihitung
-  dari konten asli jika perlu integritas.
+- Redaksi secret/PII dilakukan sebelum persistensi sesuai RoE. `sha256` adalah
+  hash bytes tersimpan (setelah redaksi) sehingga auditor/verifier dapat
+  merekomputasi; `original_sha256` diisi hanya bila konten asli sempat di-hash
+  dan RoE mengizinkan; `redaction` mencatat manifes redaksi.
 - Artefak append-only/immutable; koreksi = record baru yang merujuk lama.
-- Evidence menunjuk artefak/probe + verdict; reward menunjuk evidence.
+  Metadata/event di-commit setelah bytes terverifikasi; commit gagal → artefak
+  yatim dibersihkan job rekonsiliasi.
+- Evidence menunjuk artefak/probe + verdict; klaim efek wajib V4 PASS; reward
+  menunjuk evidence (kecuali cost/risk/novelty sesuai skema `Reward`).
 
 ## 8. Eksekusi Paralel Terbatas
 
@@ -254,8 +285,8 @@ tetap utuh, dan informasi yang di-truncate selalu punya handle ke artefak.
 | Isolasi | Sandbox/session per cabang atau session di-lock; tidak ada dua penulis pane sama |
 | Idempotensi | `branch_key` + `idempotency_key` + fingerprint; retry mengembalikan hasil sama |
 | Tanpa commit | Worker mengembalikan observation/artifact; controller commit berurutan by `branch_key` |
-| Kuota | `max_parallel` per mission/target + timeout + budget cabang |
-| Pembatalan | Pause/abort membatalkan semua cabang; hasil parsial `PARTIAL` bukan sukses |
+| Kuota | `max_parallel` per mission/target + `fanout_timeout` + budget cabang |
+| Pembatalan | Abort/kill switch membatalkan semua cabang; pause menunggu join/`fanout_timeout` lalu checkpoint; hasil parsial `PARTIAL` bukan sukses |
 
 ## 9. Kegagalan dan Rekonsiliasi
 
@@ -266,8 +297,10 @@ tetap utuh, dan informasi yang di-truncate selalu punya handle ke artefak.
 | PTY/tmux tidak merespons | Input ditahan/timeout → `IDLE_UNKNOWN`; interrupt/close; tidak dihitung sukses |
 | tmux server mati | Lease hilang; session `LOST`; probe apakah akses masih ada; jika tidak, graph menandai `stale` |
 | Output tak dapat diparse | Disimpan mentah; observation `UNPARSED`; V4 netral/0 |
-| Cabang paralel menggantung | Join timeout; cabang `TIMEOUT/CANCELLED`; hasil lain diproses |
-| Broker crash | Lease TTL; job dapat didispatch ulang dengan fingerprint sama sebagai attempt baru |
+| Cabang paralel menggantung | `fanout_timeout`; cabang `timeout/cancelled`; hasil lain diproses |
+| Broker crash | Lease TTL (otoritatif PostgreSQL); job dapat didispatch ulang dengan fingerprint sama sebagai attempt baru |
+| Commit metadata artefak gagal | Fail-closed; bytes yatim dibersihkan job rekonsiliasi; bukti tidak dirujuk |
+| Cleanup gagal/timeout | `ABORTING → FAILED`; eskalasi manual + audit; cleanup diulang |
 | Verifier crash | Fail-closed: tidak ada dispatch baru sampai verifier sehat |
 | Target tak terjangkau | V3 gagal sebelum eksekusi; tidak ada attempt; planner cari jalur lain |
 | Scope berubah saat sesi hidup | Session target dicabut `REVOKED`; input ditolak V1; cleanup |

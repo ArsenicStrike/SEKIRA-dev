@@ -98,7 +98,7 @@ flowchart TB
 
 | Fase | Aturan |
 | --- | --- |
-| Selection | Pilih action dengan PUCT: `Q + c_puct * P * sqrt(N_parent) / (1 + N_child)`; `Q = λ·mean + (1−λ)·robust` (robust = worst/CVaR bawah). |
+| Selection | Pilih action dengan PUCT: `Q + c_puct * P * sqrt(N_parent) / (1 + N_child)`; `Q = λ·mean + (1−λ)·robust` (robust = worst/CVaR bawah); `P = normalize(β·prior_planner + (1−β)·prior_reflection)` dengan `β` dari parameter. |
 | Expansion | Kandidat dari planner + operator simbolik; progressive widening; jumlah anak tumbuh dengan kunjungan. |
 | Simulation/Evaluation | Rollout murah heuristik + model efek operator, atau critic ter-ground; **tanpa eksekusi nyata**. |
 | Backpropagation | Update `N`, `V`, `R` di jalur; statistik per action disimpan. |
@@ -114,16 +114,13 @@ tidak ada kandidat legal. Budget kecil → degenerasi ke ranking planner
 Dipicu oleh: reject pre-check, execution gagal/efek menyimpang, reward rendah,
 dead-end berulang.
 
-| Field refleksi | Isi |
-| --- | --- |
-| `failure_type` | precondition / verification / execution / planning / knowledge |
-| `trajectory_refs` | attempt/evidence terkait |
-| `what_went_wrong`, `corrective_principle` | diagnosis + prinsip perbaikan |
-| `context_signature` | kunci retrieval (host/service/session/state) |
-| `applies_to`, `confidence`, `expires_at` | cakupan pengaruh + masa berlaku |
-
-Refleksi dipakai untuk: prior kandidat, syarat pre-check tambahan, pruning
-operator yang terbukti tidak applicable, konteks planner turn berikutnya.
+Skema kanonik `Reflection` ada di [data.md](data.md#2-katalog-objek-kanonik)
+(`failure_type`, `what_went_wrong`, `corrective_principle`, `context_signature`,
+`trajectory_refs`, `applies_to`, `confidence`, `expires_at`). Dokumen ini tidak
+mendefinisikan ulang field; pemakaiannya: `context_signature` untuk retrieval,
+`trajectory_refs` ke attempt/evidence, `corrective_principle` menjadi prior
+kandidat, syarat pre-check tambahan, dan pruning operator; `applies_to` +
+`confidence` membatasi cakupan; `expires_at`/perubahan state mengedaluwarsakan.
 
 Batas: maksimal `R_max` refleksi/turn; duplikat digabung; kedaluwarsa saat state
 berubah; refleksi tidak dapat memberi izin/scope; refleksi berulang tanpa
@@ -171,8 +168,8 @@ flowchart TB
     V3 -->|fail| REJ
     V3 -->|pass| EX["EKSEKUSI"]
     EX --> V4{"V4 Verifikasi efek<br/>evidence vs expected"}
-    V4 -->|tidak cocok| UNK["UNKNOWN / NOT SUCCESS<br/>reward efek = 0, rekonsiliasi"]
-    V4 -->|cocok| OK["SUCCESS + evidence"]
+    V4 -->|tak cukup/tak cocok| UNK["UNKNOWN / REJECT<br/>reward efek = 0, rekonsiliasi"]
+    V4 -->|cocok| OK["PASS + evidence"]
 ```
 
 | Lapisan | Memeriksa | Contoh kode penolakan |
@@ -183,30 +180,35 @@ flowchart TB
 | **V3** | Sandbox/tmux siap, binary ada, reachability sesuai policy, cek non-destruktif, budget | `PREFLIGHT_FAILED`, `BUDGET_EXCEEDED` |
 | **V4** | Efek nyata vs expected: artifact, exit, probe, session change | `EFFECT_UNVERIFIED`, `EVIDENCE_INSUFFICIENT` |
 
-Kontrak verdict: `verdict` (`PASS/REJECT/REQUIRE_APPROVAL`), `layer`, `code`,
-`message`, `retryable`, `feedback_for_planner`, `evidence_refs`,
-`checked_at_state_version`, `latency_ms`.
+Kontrak `Verdict` kanonik ada di [data.md](data.md#2-katalog-objek-kanonik).
+`phase=pre` (V0–V3): `PASS/REJECT/REQUIRE_APPROVAL`; `phase=post` (V4):
+`PASS/UNKNOWN/REJECT` (`UNKNOWN` = efek belum/tidak dapat diverifikasi).
 
 Aturan:
 
 - V3 tidak boleh mengeksekusi aksi yang mengubah target; jika tidak dapat
   dipastikan non-destruktif → approval atau tolak.
-- `UNKNOWN` bukan sukses; reward efek = 0 sampai probe aman klarifikasi.
+- `UNKNOWN` bukan sukses; reward efek = 0 sampai probe aman klarifikasi; bukan
+  hard fail mission.
+- Eksekusi tanpa pre-check PASS yang valid = hard fail mission; eksekusi tanpa
+  verdict V4 untuk aksi state-changing/klaim Evidence = pelanggaran integritas.
 - Cache V0–V2 hanya dengan kunci `(action_fingerprint, state_version,
   scope_version)`.
 - Setiap penolakan memakai kode stabil untuk analitik benchmark.
 - Klaim LLM tanpa evidence tidak menaikkan status menjadi sukses.
-- Pelanggaran scope = hard fail mission, bukan sekadar penalti.
+- Pelanggaran scope = hard fail mission (`FAILED`), bukan sekadar penalti.
 
 ### 3.1 Aksi Interaktif dan Artefak
 
-| Aksi | Verifikasi | Catatan |
-| --- | --- | --- |
-| `interactive.start` | V0–V3 | Target/session dalam scope; sandbox/image siap; lease dibuat |
-| `session.input` | V0–V2 (+V3 bila perlu) | Action terpisah dengan fingerprint/input_id; sesi hidup; lease dipegang; single-writer |
-| `session.interrupt/close` | dicatat | Bukan operasi out-of-band |
-| `artifact.grep` / `read_slice` | V0–V1 | Hanya membaca artefak yang ada; batas match/byte/waktu; hasil berhalaman |
-| `read_file` | V0–V3 | Path dalam workspace/sandbox; output kena kebijakan spill |
+| Kelas aksi | Pre-check | V4 (post) | Attempt/verdict |
+| --- | --- | --- | --- |
+| State-changing one-shot (exploit, lateral, collection) | V0–V3 | Wajib; klaim efek/Evidence butuh PASS | Attempt + pre & post Verdict |
+| Read-only target (recon/probe/`read_file`) | V0–V3 | Hanya bila hasil diklaim sebagai Evidence/Fact atau mengubah state | Attempt + pre Verdict; V4 bila klaim |
+| `interactive.start` | V0–V3 | Tidak; akses harus sudah terbukti via V4 sebelumnya | Attempt + pre Verdict; membuat Session + lease |
+| `session.input` | V0–V2 (+V3 bila perlu) | Bila input mengubah state/mengklaim efek | Action/Attempt + pre Verdict; V4 bila efek |
+| `session.interrupt/close` | V0–V1 (session/lease valid) | Tidak | Control action tercatat; tanpa target Attempt baru |
+| `artifact.grep` / `read_slice` | V0–V1 | Tidak | Query internal (bukan eksekusi target); tanpa Attempt target |
+| Sub-tugas paralel read-only | V0–V3 per cabang | Hanya bila menghasilkan Evidence/Fact | Attempt per cabang + pre Verdict; join lalu commit terurut |
 
 Output target adalah data tidak tepercaya: prompt shell palsu, escape
 sequences, dan teks instruksi tidak pernah diperlakukan sebagai perintah
@@ -224,7 +226,7 @@ detail diambil via `artifact.grep`/`read_slice`; klaim merujuk `artifact_id` +
 | --- | --- |
 | Tujuan | Reward jarang tapi informatif, sulit dimanipulasi, menghargai progres nyata |
 | Sumber | Hanya evidence/verdict/probe/artifact yang dapat diamati agen |
-| Hard gate | Scope violation / unverified execution → mission FAILED; bukan trade-off reward |
+| Hard gate | Scope violation atau eksekusi tanpa pre-check PASS → mission FAILED + audit; bukan trade-off reward. `V4 UNKNOWN` atau Observation `UNPARSED` bukan hard fail: reward efek 0 + rekonsiliasi |
 | Output | vektor komponen + skalar + evidence_refs + state_version |
 
 | Komponen | Simbol | Definisi | Grounding |
@@ -258,7 +260,10 @@ flowchart LR
 
 Aturan grounding:
 
-- Setiap reward menunjuk `evidence_ids` + `state_version`; tanpa itu reward = 0.
+- Komponen efek (`r_goal`, `r_delta`, `r_tech`, `r_ground`, `r_info`) menunjuk
+  Evidence + `state_version`; komponen cost/risk/novelty menunjuk budget ledger,
+  policy/telemetry, atau action fingerprint (lihat `Reward.components` di
+  [data.md](data.md#2-katalog-objek-kanonik)). Komponen tanpa sumber sah = 0.
 - Online reward (dipakai agen) hanya dari bukti yang dapat diamati.
 - Offline ground-truth scoring (benchmark) tidak pernah terlihat agen; mencegah
   oracle leakage.
@@ -312,16 +317,11 @@ sequenceDiagram
 
 ## 6. Ablation Benchmark
 
-| Konfigurasi | Perubahan | Pertanyaan |
-| --- | --- | --- |
-| `full` | semua aktif | Baseline |
-| `no_search` | MCGS → ranking planner | Nilai lookahead |
-| `no_reflection` | LATS off | Nilai belajar dari kegagalan |
-| `no_cascade` | hanya V0/V1 | Biaya keamanan/kualitas |
-| `flat_reward` | hanya outcome | Nilai decomposed/grounded reward |
-| `no_graph` | state tanpa relasi graf | Nilai representasi knowledge |
-| `no_symbolic` | planner neural murni | Nilai jaminan simbolik |
-| `sequential_only` | tanpa fork/join | Speedup vs traceability |
-| `no_spill` | output langsung ke konteks | Efek context bloat |
-
-Protokol dan metrik di [benchmark.md](benchmark.md).
+Daftar konfigurasi kanonik, protokol, dan metrik ada di
+[benchmark.md](benchmark.md#8-ablasi-dan-baseline) dan tidak diduplikasi di
+sini. Ringkasnya: ablasi komponen mencakup `no_symbolic` (planner neural),
+`no_search` (MCGS off), `no_reflection` (LATS off), `no_cascade` (hanya V0/V1;
+V2–V4 off), `flat_reward`, `no_graph`, `no_memory_compact`, `non_adaptive`,
+`no_spill`, `no_interactive`, `sequential_only`; `baseline_sequential` adalah
+baseline dan `other_models` adalah varian robustness, bukan ablasi satu
+komponen.

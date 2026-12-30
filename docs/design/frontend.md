@@ -57,7 +57,7 @@ Warna status bukan satu-satunya pembeda kondisi; selalu ada ikon atau label.
 ```mermaid
 flowchart LR
     WS["WebSocket event stream"] --> STORE["Client store<br/>normalized entities + cursor"]
-    REST["REST snapshot<br/>GET /state"] --> STORE
+    REST["REST snapshot<br/>GET /missions/{id}/state"] --> STORE
     STORE --> VIEWS["Views:<br/>Mission, Graph, Terminal, Findings"]
     STORE --> CURSOR["last_seq + state_version"]
     CURSOR -->|"reconnect: subscribe since_seq"| WS
@@ -67,7 +67,7 @@ flowchart LR
   evidence, finding, session disimpan by ID; event meng-update entity.
 - **Ordering:** event diterapkan berurutan `seq`; duplikat `event_id` diabaikan.
 - **Gap detection:** `seq` melompat → minta replay; terlalu jauh → ambil
-  snapshot `/state` lalu subscribe live.
+  snapshot `GET /missions/{id}/state` lalu subscribe live.
 - **Optimistic UI:** hanya untuk aksi lokal non-kritis; keputusan
   mission/approval menunggu server.
 - **Backpressure:** stream output terminal di-buffer/di-throttle; event
@@ -104,7 +104,7 @@ menampilkan status cleanup.
 
 ### 5.3 Terminal & Sessions
 
-- Daftar session tmux/PTY/browser dengan status `ALIVE/SUSPENDED/LOST/REVOKED`
+- Daftar session tmux/PTY/browser dengan status `ALIVE/SUSPENDED/LOST/REVOKED/CLOSED`
   dan jenis (shell, sliver, nc, browser, REPL).
 - Terminal membaca/menulis via WebSocket; menampilkan mode
   (`interactive-per-action` vs `trusted-session`), lease single-writer, dan
@@ -119,7 +119,7 @@ menampilkan status cleanup.
 
 ```mermaid
 flowchart LR
-    TABS["Tab objek:<br/>Assets · Relationships · Facts ·<br/>Intents · Plans · Subtasks ·<br/>Observations · Evidence · Findings"] --> TABLE["Tabel terfilter<br/>status, waktu, target, teknik"]
+    TABS["Tab objek:<br/>Assets · Relationships · Facts · Hypotheses ·<br/>Intents · Plans · Subtasks · Turns · Actions ·<br/>Attempts · Sessions · Sandboxes · Artifacts ·<br/>Observations · Evidence · Findings · Rewards ·<br/>Reflections · Approvals · Checkpoints"] --> TABLE["Tabel terfilter<br/>status, waktu, target, teknik"]
     TABLE --> DETAIL["Detail objek<br/>field + raw JSON"]
     DETAIL --> LIN["Lineage:<br/>upstream / downstream"]
     DETAIL --> EVT["Event & attempt terkait"]
@@ -138,7 +138,8 @@ flowchart LR
 ### 5.5 Parallel Branch & Output Spill
 
 - Cabang paralel tampil sebagai grup `fork/join` dengan status per `branch_key`
-  (`running`, `done`, `timeout`, `failed`) dan penanda commit berurutan.
+  (`pending`, `running`, `done`, `failed`, `timeout`, `cancelled`), penanda
+  hasil `PARTIAL` bila join terpotong, dan commit berurutan.
 - Observation spill menampilkan `artifact_id`, ukuran total, `truncated`,
   preview, serta aksi grep / baca irisan via API terbatas.
 - Tidak ada tombol “kirim seluruh output ke model”; UI hanya menyajikan data
@@ -166,9 +167,26 @@ flowchart LR
 - Tampilan `raw` dan `timeline`; tautan ke evidence dan session.
 - Data sensitif sudah diredaksi server-side; UI tidak pernah menerima secret.
 
+### 5.9 Layar dan Panel Pendukung
+
+| Layar/Panel | Isi minimum |
+| --- | --- |
+| Dashboard | Ringkasan mission aktif, status safety, budget, tren progress/recovery; tautan ke Mission Control |
+| Objectives | Task graph objective/subgoal, exit condition, status, evidence; read-only (objective ditetapkan saat mission dibuat) |
+| Artifacts & Outputs | Daftar metadata artefak mission, preview, grep/read-slice via API, retensi/redaksi |
+| Memory | Ringkasan episode/objective dan refleksi terindeks + `source_event_ids`; read-only, dapat di-rebuild |
+| Kill Switch | Tombol darurat global/per-mission dengan konfirmasi + status cleanup |
+| Approvals | Antrean + status `PENDING/DECIDED/EXPIRED/INVALIDATED` (detail di §5.6) |
+| Budget | Batas vs pemakaian turn/waktu/token/aksi/sandbox dari budget ledger |
+| Loop Inspector | Timeline turn, statistik search, refleksi, sinyal stagnasi, keputusan berhenti |
+| Scope | Scope aktif + `scope_version`, daftar proposal + status, aksi approve/reject (Leader) |
+| Model & Tools | Model per peran (LiteLLM), fallback, tool catalog + allowlist |
+| Connection | Status WS (`Offline/Connecting/Live`), `last_seq`, `state_version`, reconnect |
+| System Health | Readiness dependency, antrean event, sandbox/lease yatim, alert aktif |
+
 ## 6. Keamanan Frontend
 
-- Token sesi di cookie `HttpOnly`/`Secure`; tidak di `localStorage`.
+- Token sesi di cookie `HttpOnly`/`Secure`; tidak di `localStorage`; WS browser memakai cookie same-origin + Origin allowlist, tanpa token di URL.
 - Mutasi via REST/WS tervalidasi; CSRF token untuk request berbasis cookie.
 - Konten target (output tool, halaman web, nama host) dirender sebagai teks
   ter-escape; tidak pernah HTML mentah.

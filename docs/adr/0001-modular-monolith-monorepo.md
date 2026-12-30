@@ -12,13 +12,14 @@ menjadi satu gumpalan yang tidak berbatas.
 - Satu **monorepo** berisi backend Python, frontend TypeScript, docs, dan
   deployment.
 - Backend adalah **modular monolith** dengan batas modul yang ditegakkan
-  (vertical slices: mission, planning, verification, execution, evaluation,
-  graph, reporting; horizontal platform: contracts, persistence, events, llm,
+  (vertical slices: mission, orchestration, subtasks, planning, verification,
+  execution, artifacts, evaluation, graph, knowledge, reporting, memory,
+  transparency; horizontal platform: contracts, persistence, events, llm,
   security, observability).
 - Satu deployment, beberapa entrypoint proses (API, worker, execution worker,
   CLI) dari image yang sama.
 - Frontend memakai **hybrid slicing** berdasarkan fitur (mission, graph,
-  terminal, findings, approval).
+  terminal, findings, approvals, explorer, reports, operations).
 
 ## Konsekuensi
 

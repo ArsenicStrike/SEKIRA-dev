@@ -27,6 +27,9 @@ flowchart TB
     subgraph RANGE["Dynamic Cyber Range"]
         T["Targets dalam scope"]
     end
+    subgraph BH["Benchmark harness (isolated)"]
+        ORCH["Episode orchestrator + scorer<br/>ground truth/telemetry"]
+    end
     U -->|HTTPS/WSS| PROXY
     PROXY --> WEB
     PROXY --> API
@@ -35,6 +38,8 @@ flowchart TB
     WORK --> RD
     WORK --> S1 & S2
     S1 & S2 -->|"egress allowlist"| T
+    ORCH -.->|"brief via API normal;<br/>tanpa akses sandbox"| API
+    ORCH -->|"reset, inject, ground truth"| T
 ```
 
 Aturan deployment:
@@ -45,7 +50,8 @@ Aturan deployment:
 - Volume persisten untuk Postgres dan artefak; Redis tidak perlu persisten
   (bukan SSOT).
 - Untuk range militer, pisahkan network zone dan akun control plane vs
-  sandbox.
+  sandbox; harness/scorer benchmark berada di zone terpisah dan tidak dapat
+  diakses sandbox/agent.
 - Image dipin digest; jangan memakai tag `latest`.
 
 ## 2. Konfigurasi Awal
@@ -54,7 +60,8 @@ Aturan deployment:
 | --- | --- | --- |
 | Auth | Metode sesi Leader, TTL token, cookie flags | Wajib auth; cookie `HttpOnly+Secure` |
 | Database | DSN Postgres, pool, migration | Tidak terekspos publik |
-| Redis | URL, stream key prefix, consumer group | Internal only |
+| Redis | URL, stream key prefix, consumer group | Internal only; bukan otoritas lock/lease |
+| Lock/Lease | TTL/heartbeat, rekonsiliasi | Otoritatif di PostgreSQL; Redis hanya event/cache |
 | Neo4j | URL, kredensial, batas memori | Internal only |
 | LiteLLM | Provider allowlist, model per peran, timeout, retry | Tanpa secret di log; fallback opsional |
 | ATT&CK | Path data pack v20 + checksum | Gagal start jika checksum/skema salah |

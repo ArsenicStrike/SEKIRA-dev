@@ -58,10 +58,10 @@ flowchart TB
         end
         subgraph FE["frontend/ — TypeScript"]
             UIAPP["app/ routes"]
-            FEAT["features/<br/>mission, graph, terminal,<br/>findings, approvals, explorer"]
+            FEAT["features/<br/>mission, graph, terminal,<br/>findings, approvals, explorer,<br/>reports, operations"]
             SHARED["shared/ (api client, ws, ui kit)"]
         end
-        DATA["data/ atau migrations/"]
+        MIG["migrations/ (skema PostgreSQL berversi)"]
         DOCS["docs/"]
         TESTS["tests/ (unit, contract, integration, simulation, e2e)"]
         DEPLOY["deploy/ (Dockerfile, compose, config)"]
