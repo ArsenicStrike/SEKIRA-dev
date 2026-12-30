@@ -82,8 +82,8 @@ sequenceDiagram
     participant SB as Sandbox/tmux
 
     L->>API: POST /missions/{id}/abort (alasan)
-    API->>DB: tx status ABORTING + event kill_switch.activated
-    API->>BUS: publish prioritas tinggi
+    API->>DB: tx status ABORTING + outbox kill_switch.activated
+    DB->>BUS: outbox publisher (segmen prioritas)
     API-->>L: 202 accepted
     BUS-->>MC: preempt loop
     MC->>MC: batalkan turn/search/cabang paralel
@@ -97,12 +97,24 @@ Karakteristik: preemptif, idempoten, tidak bergantung LLM/cabang; abort tidak
 menghapus bukti/log. Cleanup wajib memverifikasi tidak ada proses/container/
 session yatim.
 
-**Cakupan kill switch:** `POST /missions/{id}/abort` untuk abort satu mission;
-`POST /kill-switch` (`scope=all|mission`) untuk kill switch global/per-mission.
-CLI darurat terautentikasi memanggil layanan yang sama; bila control plane/API
-tidak tersedia, ia menghentikan semua sandbox/session via broker dan mencatat
-audit lokal untuk direkonsiliasi saat DB/API pulih (idempoten, actor + alasan
-wajib). Kill switch tidak menunggu approval/LLM.
+**Cakupan kill switch dan pemetaan event:** `POST /missions/{id}/abort` adalah
+kill switch per mission (ekuivalen `POST /kill-switch` dengan
+`scope=mission`): keduanya idempoten, menulis `mission.status_changed` ke
+`ABORTING` + `kill_switch.activated` (`scope=mission`, actor, reason) dalam
+transaksi outbox yang sama. `scope=all` menerapkan hal yang sama ke semua
+mission non-terminal. Publish ke Redis hanya lewat outbox publisher (atau
+wakeup best-effort setelah commit outbox); API tidak melakukan dual-write
+langsung ke bus.
+
+**CLI darurat dan audit lokal:** CLI terautentikasi memanggil layanan yang sama;
+bila control plane/API tidak tersedia, ia menghentikan semua sandbox/session
+via broker dan menulis audit lokal append-only (JSONL dengan hash chain
+`prev_hash`/`entry_hash`, field `audit_id` unik, actor, reason, mission_ids,
+timestamp, aksi yang diambil). Saat DB/API pulih, layanan rekonsiliasi
+memvalidasi hash chain + kredensial actor, mengimpor secara idempoten
+berdasarkan `audit_id` (duplikat diabaikan), lalu menulis event
+`kill_switch.activated` + `state.reconciled` dengan referensi
+`local_audit_chain_hash`. Kill switch tidak menunggu approval/LLM.
 
 ## 5. Approval Manusia
 
@@ -111,7 +123,7 @@ wajib). Kill switch tidak menunggu approval/LLM.
 | Eksploitasi dengan efek state besar/destruktif | Termasuk perubahan konfigurasi target |
 | Credential dumping, persistence, lateral ke segmen sensitif | |
 | Collection, exfiltration, impact | Hanya jika objective eksplisit + RoE |
-| Tool baru / session interaktif mode bebas | `trusted-session` hanya dengan izin |
+| Tool baru / session interaktif mode bebas | `trusted-session` hanya dengan izin + re-auth Leader; verifier per input tetap aktif |
 | Perluasan scope | Lewat usulan + persetujuan; versi baru |
 
 Aturan approval: request memuat action, target in-scope, expected effect,
@@ -123,7 +135,15 @@ sekali pakai; keputusan terlambat/kedaluwarsa → `409`; expiry menulis
 `approval.expired` dan action kembali ke planner dengan refleksi (mission
 `WAITING_APPROVAL → RUNNING`). Setelah approve, action menjalani ulang re-check
 V0–V3 terhadap state_version/fingerprint terkini sebelum dispatch. Scope
-proposal memakai objek `Approval` yang sama (`subject_type=scope_proposal`).
+proposal memakai objek `Approval` yang sama (`subject_type=scope_proposal`):
+`ScopeProposal` adalah agregat status usulan, `Approval` adalah catatan
+keputusan 1:1; approve/reject menulis keduanya + `scope_version` baru (bila
+approved) dalam satu transaksi PostgreSQL. Expiry/invalidasi sebelum keputusan
+mengubah Approval (`EXPIRED`/`INVALIDATED`) dan ScopeProposal (`EXPIRED`) lalu
+menulis event; perubahan `scope_version` membatalkan proposal `PENDING`.
+Step-up re-auth untuk approval `critical` via WebSocket memakai
+`re_auth_token` sekali pakai (lihat [api.md §3.3](api.md#33-perintah-klien));
+tanpa token valid gateway menolak `403 STEP_UP_REQUIRED`.
 
 **Auto-approval bukan self-approval:** auto-approval hanya sah bila Leader
 menetapkan kebijakan RoE eksplisit sebelum RUNNING (mis. auto-approve aksi
@@ -161,7 +181,8 @@ flowchart LR
 - Shell adalah **PTY/tmux dalam sandbox**, bukan shell host. Sliver/nc/REPL
   tetap di dalam sandbox dengan egress allowlist.
 - Setiap input session diverifikasi/dicatat sebagai action; satu penulis per
-  session; `trusted-session` hanya dengan izin Leader.
+  session; `trusted-session` hanya dengan izin + re-auth Leader dan tetap
+  memverifikasi V0–V2 tiap input (V3 bila perlu, V4 bila klaim efek).
 - Grep berjalan dengan batas waktu/ukuran; regex tidak dieksekusi sebagai kode;
   konten artefak tidak pernah dijalankan.
 - Paralelisme hanya untuk sub-tugas independen read-only/low-impact; aksi

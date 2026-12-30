@@ -90,17 +90,20 @@ flowchart TB
 ```
 
 Menampilkan status loop dan alasan berhenti (`STUCK`, `WAITING_APPROVAL`,
-budget habis). `Pause` berlaku di batas turn; `Abort` memicu kill switch dan
-menampilkan status cleanup.
+budget habis). `Pause` berlaku di batas turn; `Abort` memanggil kill switch
+`scope=mission` dan menampilkan status cleanup.
 
 ### 5.2 Living Attack Graph
 
-- Node diberi warna sesuai status (`observed`, `verified`, `hypothesized`,
-  `disproven`, `stale`) dan tipe; edge berlabel relasi.
+- Node/edge diberi warna sesuai `graph_status` (`observed`, `verified`,
+  `hypothesized`, `disproven`, `stale`) dan tipe; edge berlabel relasi; mapping
+  status objek → graph ada di [data.md §5](data.md#5-living-attack-graph-proyeksi-neo4j).
 - Klik node menampilkan evidence dan attempt asal.
-- Panel samping: filter, path query source → objective, legenda.
-- `graph.updated` memperbarui node/edge tanpa mengubah posisi node lama secara
-  mendadak.
+- Panel samping: filter, path query source → objective, frontier
+  (`GET /missions/{id}/graph/frontier`), legenda.
+- `graph.updated` (delta turunan dengan `graph_version`/`source_seq`)
+  memperbarui node/edge tanpa mengubah posisi node lama secara mendadak; bila
+  tertinggal jauh ambil snapshot `GET /missions/{id}/graph`.
 
 ### 5.3 Terminal & Sessions
 
@@ -108,7 +111,8 @@ menampilkan status cleanup.
   dan jenis (shell, sliver, nc, browser, REPL).
 - Terminal membaca/menulis via WebSocket; menampilkan mode
   (`interactive-per-action` vs `trusted-session`), lease single-writer, dan
-  peringatan sebelum input dikirim.
+  peringatan sebelum input dikirim. `trusted-session` tetap memverifikasi
+  V0–V2 tiap input (lihat [algorithms.md §3.1](algorithms.md#31-aksi-interaktif-dan-artefak)).
 - Setiap input tampil sebagai action tersendiri (`input_id`, verdict, waktu).
 - Output panjang hanya preview + tautan artefak; tombol cari memanggil grep
   berhalaman di backend, bukan memuat seluruh output.
@@ -119,7 +123,7 @@ menampilkan status cleanup.
 
 ```mermaid
 flowchart LR
-    TABS["Tab objek:<br/>Assets · Relationships · Facts · Hypotheses ·<br/>Intents · Plans · Subtasks · Turns · Actions ·<br/>Attempts · Sessions · Sandboxes · Artifacts ·<br/>Observations · Evidence · Findings · Rewards ·<br/>Reflections · Approvals · Checkpoints"] --> TABLE["Tabel terfilter<br/>status, waktu, target, teknik"]
+    TABS["Tab objek:<br/>Assets · Relationships · Facts · Hypotheses ·<br/>Intents · Plans · Subtasks · Turns · Actions · Attempts ·<br/>Sessions · Sandboxes · Artifacts · Observations ·<br/>Evidence · Findings · TechniqueInstances · Rewards ·<br/>Reflections · Approvals · Checkpoints · Guidance"] --> TABLE["Tabel terfilter<br/>status, waktu, target, teknik"]
     TABLE --> DETAIL["Detail objek<br/>field + raw JSON"]
     DETAIL --> LIN["Lineage:<br/>upstream / downstream"]
     DETAIL --> EVT["Event & attempt terkait"]
@@ -150,7 +154,8 @@ flowchart LR
 - Antrean berisi action, target in-scope, expected effect, risk class, alasan
   planner, evidence terkait, dan waktu kedaluwarsa.
 - `Approve`/`Deny` dengan konfirmasi; keputusan mengirim `approval.decided` dan
-  mencatat identitas Leader.
+  mencatat identitas Leader. Untuk risk `critical`/scope proposal, UI meminta
+  step-up re-auth (`/auth/reauth`) dan mengirim `re_auth_token` sekali pakai.
 - UI dan model tidak dapat menyetujui otomatis.
 
 ### 5.7 Findings & Report
@@ -158,12 +163,14 @@ flowchart LR
 - Finding kandidat ditandai jelas; hanya finding terverifikasi masuk laporan.
 - Setiap finding menampilkan `evidence_id`, technique/tactic, target, severity,
   dan keyakinan.
-- Report view merender laporan terstruktur; ekspor PDF/Markdown/JSON via
-  backend.
+- Report view merender laporan terstruktur; daftar versi lewat
+  `GET /report/versions` dan versi tertentu via `GET /report/versions/{v}`;
+  ekspor PDF/Markdown/JSON via backend.
 
 ### 5.8 Logs & Events
 
-- Filter berdasarkan tipe event, objective, attempt, dan level.
+- Filter event berdasarkan tipe event, objective, attempt; filter `level`
+  berlaku untuk log eksekusi (`GET /logs`, log terstruktur), bukan objek Event.
 - Tampilan `raw` dan `timeline`; tautan ke evidence dan session.
 - Data sensitif sudah diredaksi server-side; UI tidak pernah menerima secret.
 
@@ -174,13 +181,13 @@ flowchart LR
 | Dashboard | Ringkasan mission aktif, status safety, budget, tren progress/recovery; tautan ke Mission Control |
 | Objectives | Task graph objective/subgoal, exit condition, status, evidence; read-only (objective ditetapkan saat mission dibuat) |
 | Artifacts & Outputs | Daftar metadata artefak mission, preview, grep/read-slice via API, retensi/redaksi |
-| Memory | Ringkasan episode/objective dan refleksi terindeks + `source_event_ids`; read-only, dapat di-rebuild |
-| Kill Switch | Tombol darurat global/per-mission dengan konfirmasi + status cleanup |
+| Memory | Ringkasan episode/objective (`GET /missions/{id}/memory`, Summary + `source_event_ids`, rebuildable) dan refleksi terindeks; read-only |
+| Kill Switch | Tombol darurat global/per-mission (REST step-up re-auth) dengan konfirmasi + status cleanup |
 | Approvals | Antrean + status `PENDING/DECIDED/EXPIRED/INVALIDATED` (detail di §5.6) |
-| Budget | Batas vs pemakaian turn/waktu/token/aksi/sandbox dari budget ledger |
-| Loop Inspector | Timeline turn, statistik search, refleksi, sinyal stagnasi, keputusan berhenti |
+| Budget | Batas vs pemakaian turn/waktu/token/aksi/sandbox dari budget ledger (`GET /missions/{id}/budget`) |
+| Loop Inspector | Timeline turn (`GET /turns`), statistik search (`GET /search-stats`), refleksi, sinyal stagnasi, keputusan berhenti |
 | Scope | Scope aktif + `scope_version`, daftar proposal + status, aksi approve/reject (Leader) |
-| Model & Tools | Model per peran (LiteLLM), fallback, tool catalog + allowlist |
+| Model & Tools | Model per peran (LiteLLM), fallback, tool catalog + allowlist (`GET /config`) |
 | Connection | Status WS (`Offline/Connecting/Live`), `last_seq`, `state_version`, reconnect |
 | System Health | Readiness dependency, antrean event, sandbox/lease yatim, alert aktif |
 

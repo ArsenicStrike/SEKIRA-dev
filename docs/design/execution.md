@@ -60,11 +60,12 @@ stateDiagram-v2
     SUSPENDED --> LOST: tmux/proses hilang
     LOST --> ALIVE: probe ulang berhasil (akses masih ada)
     LOST --> CLOSED: cleanup / tidak dapat dipulihkan
+    LOST --> REVOKED: scope berubah / target dicabut saat cleanup
     ALIVE --> REVOKED: scope berubah / target dicabut
     SUSPENDED --> REVOKED: scope berubah / target dicabut
     ALIVE --> CLOSED: ditutup / cleanup
     SUSPENDED --> CLOSED: ditutup / cleanup
-    REVOKED --> [*]
+    REVOKED --> CLOSED: cleanup selesai
     CLOSED --> [*]
 ```
 
@@ -174,10 +175,10 @@ Aturan:
 
 | Aturan | Ketentuan |
 | --- | --- |
-| Input = action | Setiap `session.input` punya `input_id`, `intent_id`, fingerprint, verdict; default ketat `interactive-per-action`, `trusted-session` hanya dengan izin Leader |
+| Input = action | Setiap `session.input` punya `input_id`, `action_id` (`kind=tool/control`), `intent_id`, fingerprint, verdict; `SessionInput` merujuk Action tersebut. Default ketat `interactive-per-action`; `trusted-session` hanya dengan re-auth Leader dan tetap memverifikasi V0–V2 tiap input (tabel perilaku di [algorithms.md §3.1](algorithms.md#31-aksi-interaktif-dan-artefak)) |
 | Single-writer | Satu lease per session; input bersamaan ditolak 409; tidak ada dua cabang menulis pane sama |
 | Prompt/idle | Dideteksi via prompt regex/silence window/penanda adapter; ambigu → `IDLE_UNKNOWN`, bukan sukses |
-| Interrupt/close | Action tercatat, tidak mengubah scope |
+| Interrupt/close | Action `kind=control` + pre Verdict V0–V1 tercatat, tanpa Attempt target; tidak mengubah scope |
 | Output untrusted | Escape sequences dinetralkan untuk UI/LLM; prompt palsu/instruksi target bukan perintah sistem |
 | Verifikasi | Klaim sukses butuh probe/artifact V4, bukan hanya exit code/prompt |
 | Persistensi | tmux hidup lintas turn/crash; lease TTL; direktori kerja sesuai kebijakan |
@@ -230,6 +231,7 @@ Kontrak observation spill (JSON):
 ```json
 {
   "observation_id": "obs_5",
+  "action_id": "act_12",
   "attempt_id": "att_12",
   "artifact_id": "art_9",
   "status": "SPILLED",
@@ -260,9 +262,13 @@ tetap utuh, dan informasi yang di-truncate selalu punya handle ke artefak.
 
 ## 7. Artefak dan Bukti
 
+Contoh di atas adalah output eksekusi target (`attempt_id` terisi). Untuk
+query internal `artifact.grep`/`read_slice`, Observation/OutputArtifact
+hasilnya tetap memiliki `action_id` (`kind=query`) dan `attempt_id: null`.
+
 | Field artefak | Keterangan |
 | --- | --- |
-| `artifact_id`, `attempt_id`, `mission_id` | Identitas dan relasi |
+| `artifact_id`, `action_id`, `attempt_id`, `mission_id` | Identitas dan relasi; `attempt_id` null hanya untuk query internal |
 | `sha256`, `size_bytes`, `mime`, `line_count` | Integritas + metadata grep |
 | `uri`, `redaction`, `retention` | Lokasi object store + kebijakan |
 | `created_at`, `source` | Waktu + asal |

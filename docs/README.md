@@ -38,7 +38,7 @@ end-to-end, dan data yang dapat ditelusuri.
 | Fail-closed | Verifier/scope/penyimpanan bukti gagal → aksi ditolak. |
 | Interactive shell | Shell/PTY/tmux mendukung bash, sliver, nc, REPL; input bertahap, satu writer per sesi. |
 | Bounded output | Output/`read_file` besar di-spill ke artefak; agent memakai preview + grep/read_slice. |
-| Evidence-grounded | Reward, finding, dan report hanya dari bukti terverifikasi; klaim tanpa bukti bernilai nol. |
+| Evidence-grounded | Komponen efek reward, finding, dan report hanya dari bukti terverifikasi; klaim tanpa bukti bernilai nol. Pengecualian eksplisit: komponen cost/risk/novelty bersumber dari budget ledger, policy/telemetry, atau action fingerprint. |
 | Transparan | Asset, relationship, fact, intent, plan, eksekusi, evidence dapat dilihat dan ditelusuri lineage-nya. |
 | Model-agnostic | Semua model lewat LiteLLM; model dicatat per panggilan; model tidak punya akses tool langsung. |
 

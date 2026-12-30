@@ -14,7 +14,7 @@ flowchart TB
         PROXY["reverse proxy TLS"]
         WEB["frontend static"]
         API["api + control plane"]
-        WORK["execution broker / worker"]
+        WORK["mission worker + execution broker/worker"]
         PG[("postgres<br/>volume persisten")]
         RD[("redis<br/>data ephemeral")]
         NEO[("neo4j<br/>volume proyeksi")]
@@ -35,7 +35,9 @@ flowchart TB
     PROXY --> API
     API --> PG & RD & NEO & ART
     API --> WORK
+    WORK --> PG
     WORK --> RD
+    WORK --> ART
     WORK --> S1 & S2
     S1 & S2 -->|"egress allowlist"| T
     ORCH -.->|"brief via API normal;<br/>tanpa akses sandbox"| API

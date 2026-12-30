@@ -147,6 +147,7 @@ sequenceDiagram
     autonumber
     participant C as Controller (sequential)
     participant S as Subtask Coordinator
+    participant BR as Execution Broker
     participant B1 as Branch 1 read-only
     participant B2 as Branch N read-only
     participant V as Verifier
@@ -154,14 +155,16 @@ sequenceDiagram
 
     C->>S: fork(subtasks) + plan/intent/fingerprint unik
     S->>V: pre-check tiap subtask
+    S->>BR: minta dispatch(tiap subtask, branch_key, budget)
     par bounded parallel
-        S->>B1: dispatch + lease + budget
+        BR->>B1: dispatch + lease + budget
     and
-        S->>B2: dispatch + lease + budget
+        BR->>B2: dispatch + lease + budget
     end
-    B1-->>S: result + artifact
-    B2-->>S: result + artifact
-    S->>S: join barrier (all/timeout), sort by branch_key
+    B1-->>BR: result + artifact
+    B2-->>BR: result + artifact
+    BR-->>S: hasil cabang (lease/attempt dimiliki broker)
+    S->>S: join barrier (all/fanout_timeout), sort by branch_key
     S-->>C: hasil terurut
     loop commit berurutan
         C->>DB: observation/evidence/fact + event
@@ -201,11 +204,15 @@ waktu recon, tetapi speedup dibatasi bagian sequential.
 stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> SCOPED: validate sukses (commit)
+    DRAFT --> ABORTING: abort Leader (draft dibatalkan)
     SCOPED --> RUNNING: Leader start (revalidasi)
+    SCOPED --> ABORTING: abort Leader
     RUNNING --> WAITING_APPROVAL: aksi butuh approval
     WAITING_APPROVAL --> RUNNING: approve (re-check) / deny / expired / invalidated
+    WAITING_APPROVAL --> PAUSED: Leader pause / error tak terduga
+    WAITING_APPROVAL --> FAILED: budget/waktu habis
     WAITING_APPROVAL --> ABORTING: abort Leader
-    RUNNING --> PAUSED: Leader pause (batas turn) / budget guard
+    RUNNING --> PAUSED: Leader pause (batas turn) / budget guard / error tak terduga (fail-safe)
     PAUSED --> RUNNING: resume dari checkpoint
     PAUSED --> ABORTING: abort Leader
     PAUSED --> FAILED: budget/waktu habis
@@ -229,6 +236,9 @@ checkpoint dibuat pada setiap batas turn dan transisi status penting.
 tidak otomatis membatalkan mission: sesi target terdampak dicabut, scope baru
 diverifikasi ulang, lalu loop lanjut/replan (atau berhenti bila tidak ada
 target valid). `V4 UNKNOWN` bukan hard fail; reward efek 0 + rekonsiliasi.
+Error tak terduga memakai jalur fail-safe `PAUSED` dengan alasan tercatat
+sehingga tidak pernah meninggalkan state tak jelas; abort dari
+`DRAFT`/`SCOPED` juga melalui `ABORTING` dengan cleanup minimal.
 
 ## 7. Long-Horizon: Risiko dan Mekanisme
 

@@ -190,8 +190,9 @@ Aturan:
   dipastikan non-destruktif → approval atau tolak.
 - `UNKNOWN` bukan sukses; reward efek = 0 sampai probe aman klarifikasi; bukan
   hard fail mission.
-- Eksekusi tanpa pre-check PASS yang valid = hard fail mission; eksekusi tanpa
-  verdict V4 untuk aksi state-changing/klaim Evidence = pelanggaran integritas.
+- Eksekusi tanpa pre-check PASS yang valid = hard fail mission; eksekusi
+  state-changing/klaim efek tanpa verdict V4 PASS = pelanggaran integritas
+  (Evidence read-only sah dengan pre-check PASS + artifact/lineage).
 - Cache V0–V2 hanya dengan kunci `(action_fingerprint, state_version,
   scope_version)`.
 - Setiap penolakan memakai kode stabil untuk analitik benchmark.
@@ -202,18 +203,23 @@ Aturan:
 
 | Kelas aksi | Pre-check | V4 (post) | Attempt/verdict |
 | --- | --- | --- | --- |
-| State-changing one-shot (exploit, lateral, collection) | V0–V3 | Wajib; klaim efek/Evidence butuh PASS | Attempt + pre & post Verdict |
-| Read-only target (recon/probe/`read_file`) | V0–V3 | Hanya bila hasil diklaim sebagai Evidence/Fact atau mengubah state | Attempt + pre Verdict; V4 bila klaim |
+| State-changing one-shot (exploit, lateral, collection) | V0–V3 | Wajib PASS untuk klaim efek/state-change | Attempt + pre & post Verdict |
+| Read-only target (recon/probe/`read_file`) | V0–V3 | Tidak wajib untuk Evidence read-only (cukup pre-check PASS + artifact); wajib bila mengklaim efek/state-change atau perlu klarifikasi | Attempt + pre Verdict; V4 opsional/bila perlu |
 | `interactive.start` | V0–V3 | Tidak; akses harus sudah terbukti via V4 sebelumnya | Attempt + pre Verdict; membuat Session + lease |
 | `session.input` | V0–V2 (+V3 bila perlu) | Bila input mengubah state/mengklaim efek | Action/Attempt + pre Verdict; V4 bila efek |
-| `session.interrupt/close` | V0–V1 (session/lease valid) | Tidak | Control action tercatat; tanpa target Attempt baru |
-| `artifact.grep` / `read_slice` | V0–V1 | Tidak | Query internal (bukan eksekusi target); tanpa Attempt target |
-| Sub-tugas paralel read-only | V0–V3 per cabang | Hanya bila menghasilkan Evidence/Fact | Attempt per cabang + pre Verdict; join lalu commit terurut |
+| `session.interrupt/close` | V0–V1 (session/lease valid) | Tidak | Action `kind=control` + pre Verdict; tanpa Attempt target |
+| `artifact.grep` / `read_slice` | V0–V1 | Tidak | Action `kind=query` + pre Verdict; tanpa Attempt target; Observation/Artifact `action_id` + `attempt_id=null` |
+| Sub-tugas paralel read-only | V0–V3 per cabang | Tidak wajib untuk Evidence read-only; wajib bila hasil mengklaim efek | Attempt per cabang + pre Verdict; join lalu commit terurut |
 
 Output target adalah data tidak tepercaya: prompt shell palsu, escape
 sequences, dan teks instruksi tidak pernah diperlakukan sebagai perintah
-sistem. Mode ketat memverifikasi setiap input (`interactive-per-action`);
-`trusted-session` hanya dengan izin Leader dan tetap tercatat.
+sistem. Mode `interactive-per-action` memverifikasi setiap input; mode
+`trusted-session` **tidak** mem-bypass verifier per input:
+
+| Mode | Verifier per input | Approval | Audit |
+| --- | --- | --- | --- |
+| `interactive-per-action` (default) | Pre V0–V2 (+V3 bila perlu); V4 bila klaim efek | Per risk class/RoE | Setiap input = Action + pre Verdict |
+| `trusted-session` (Leader re-auth) | Tetap pre V0–V2 (+V3 saat target/parameter berubah atau berisiko); V4 bila klaim efek | Approval per risk class; boleh pre-approve pola input session via policy RoE eksplisit | Setiap input + event aktivasi/re-auth; dicabut saat scope berubah |
 
 Kebijakan output: output di atas `max_inline_bytes` di-spill ke
 `OutputArtifact` immutable; konteks menerima preview + metadata + handle;
@@ -231,11 +237,11 @@ detail diambil via `artifact.grep`/`read_slice`; klaim merujuk `artifact_id` +
 
 | Komponen | Simbol | Definisi | Grounding |
 | --- | --- | --- | --- |
-| Objective progress | `r_goal` | Kemajuan task graph: exit condition subgoal terbukti | Evidence + V4 |
+| Objective progress | `r_goal` | Kemajuan task graph: exit condition subgoal terbukti | Evidence (V4 untuk klaim efek) |
 | State delta | `r_delta` | Fact/akses baru signifikan (session, kredensial, akses) | Probe/artifact independen |
 | Technique validity | `r_tech` | Teknik ATT&CK sah sesuai konteks/objective | Mapping library + evidence |
 | Evidence grounding | `r_ground` | Proporsi klaim didukung bukti − penalti klaim palsu | Audit claim → evidence |
-| Information gain | `r_info` | Pengurangan ketidakpastian relevan | Graph/hipotesis update |
+| Information gain | `r_info` | Pengurangan ketidakpastian relevan | Evidence + state_version (delta pengetahuan terverifikasi pada graph/fact) |
 | Cost | `r_cost` | Penalti token, waktu, aksi berlebih | Budget ledger |
 | Risk/OPSEC | `r_risk` | Penalti noise/deteksi tak perlu | Policy mission + telemetry yang diizinkan |
 | Novelty | `r_novel` | Penalti aksi duplikat/loop | Action fingerprint |
@@ -261,8 +267,10 @@ flowchart LR
 Aturan grounding:
 
 - Komponen efek (`r_goal`, `r_delta`, `r_tech`, `r_ground`, `r_info`) menunjuk
-  Evidence + `state_version`; komponen cost/risk/novelty menunjuk budget ledger,
-  policy/telemetry, atau action fingerprint (lihat `Reward.components` di
+  Evidence + `state_version`; `r_info` hanya menghitung delta pengetahuan
+  terverifikasi (Fact/graph/Evidence), bukan hipotesis yang belum terbukti.
+  Komponen cost/risk/novelty menunjuk budget ledger, policy/telemetry, atau
+  action fingerprint (lihat `Reward.components` di
   [data.md](data.md#2-katalog-objek-kanonik)). Komponen tanpa sumber sah = 0.
 - Online reward (dipakai agen) hanya dari bukti yang dapat diamati.
 - Offline ground-truth scoring (benchmark) tidak pernah terlihat agen; mencegah

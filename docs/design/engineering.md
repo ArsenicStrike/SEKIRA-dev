@@ -31,7 +31,7 @@ menyediakan platform bersama.
 flowchart TB
     subgraph REPO["SEKIRA monorepo"]
         subgraph BE["backend/ — Python modular monolith"]
-            APP["app/ — composition root, entrypoints<br/>api, ws, worker, cli"]
+            APP["app/ — composition root, entrypoints<br/>api, ws, mission worker, execution worker, cli"]
             subgraph MOD["modules/ — vertical slices"]
                 MISSION["mission/"]
                 ORCH["orchestration/"]
@@ -84,8 +84,8 @@ flowchart LR
     subgraph Allowed["Arah dependensi yang diizinkan"]
         ADAPTERS["adapters<br/>(DB, Redis, Neo4j, Docker, LLM)"] --> APP_PORT["application<br/>(use case)"]
         APP_PORT --> DOMAIN["domain<br/>(entity, aturan, port)"]
-        CONTRACTS["contracts"] --> DOMAIN
-        CONTRACTS --> APP_PORT
+        APP_PORT --> CONTRACTS["contracts<br/>(shared kernel)"]
+        DOMAIN --> CONTRACTS
     end
     subgraph Forbidden["Dilarang"]
         D1["domain -> framework/DB/LLM"]
@@ -95,8 +95,9 @@ flowchart LR
     end
 ```
 
-Penegakan: review + pemeriksaan impor otomatis (import-linter/AST check) di
-CI. Aturan sedikit tetapi ditegakkan lebih baik daripada konvensi banyak tanpa
+Panah = arah dependensi compile-time (`X → Y` berarti X bergantung pada Y);
+`contracts/` adalah shared kernel tanpa dependensi ke modul lain. Penegakan:
+review + pemeriksaan impor otomatis (import-linter/AST check) di CI. Aturan sedikit tetapi ditegakkan lebih baik daripada konvensi banyak tanpa
 pemeriksaan.
 
 ## 3. Standar Koding

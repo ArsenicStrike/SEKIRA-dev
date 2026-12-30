@@ -19,7 +19,9 @@ menghasilkan aksi ganda atau race pada state.
   sama tidak pernah paralel.
 - Duplikasi dicegah berlapis: intent unik, `action_fingerprint`, idempotency
   key, resource/session lock, lease, dan dedup saat join.
-- Kuota `max_parallel`, timeout cabang, dan pembatalan saat pause/abort.
+- Kuota `max_parallel`, timeout cabang (`fanout_timeout`), pembatalan
+  fork/dispatch baru saat pause, dan pembatalan cabang berjalan hanya saat
+  abort/kill switch (pause menunggu join/timeout lalu checkpoint).
 
 ## Konsekuensi
 

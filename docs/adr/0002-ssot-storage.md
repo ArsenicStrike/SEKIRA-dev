@@ -10,8 +10,9 @@ untuk koordinasi real-time, serta query graf untuk living attack graph.
 
 - **PostgreSQL** adalah Single Source of Truth untuk state domain dan event
   log (pola outbox dalam transaksi yang sama).
-- **Redis Streams** adalah event bus dan koordinasi ephemeral (consumer
-  group, lease, cache). Boleh hilang dan dibangun ulang.
+- **Redis Streams** adalah event bus dan transport ephemeral (consumer
+  group, wakeup, cache); **bukan** otoritas lock/lease—keduanya otoritatif di
+  PostgreSQL. Redis boleh hilang dan dibangun ulang.
 - **Neo4j** menyimpan living attack graph sebagai proyeksi yang dapat
   di-rebuild dari event; bukan jalur tulis utama.
 - **Object store** menyimpan artefak bukti immutable dengan hash.

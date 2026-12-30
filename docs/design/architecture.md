@@ -57,7 +57,7 @@ flowchart TB
 
     subgraph DATA["Data"]
         PG[("PostgreSQL<br/>SSOT + event log/outbox")]
-        REDIS[("Redis Streams<br/>bus, lease, cache")]
+        REDIS[("Redis Streams<br/>bus, cache")]
         NEO[("Neo4j<br/>graph projection")]
         OBJ[("Object Store<br/>immutable artifacts")]
     end
@@ -97,7 +97,7 @@ flowchart TB
 | **Verifier Cascade** | Gate V0–V4; pre-check `PASS/REJECT/REQUIRE_APPROVAL`; V4 post-check `PASS/UNKNOWN/REJECT` + evidence; fail-closed; tidak membaca ground truth. |
 | **Execution Broker** | Dispatch aksi tervalidasi, lease sandbox/PTY session, cancel, kumpulkan output. |
 | **Artifact & Grep** | Spill output besar, metadata, preview, grep/read_slice berhalaman, retensi. |
-| **Evaluator** | Reward terdekomposisi, fact/asset/relationship, task graph, finding; klaim grounded pada Evidence V4 (komponen cost/risk/novelty memakai ledger/policy/fingerprint sesuai algorithms). |
+| **Evaluator** | Reward terdekomposisi, fact/asset/relationship, task graph, finding; klaim efek grounded pada Evidence V4, klaim read-only pada pre-check PASS + artifact/lineage (komponen cost/risk/novelty memakai ledger/policy/fingerprint sesuai algorithms). |
 | **Data Explorer** | Query objek kanonik dan lineage hulu-hilir (read-only). |
 | **Knowledge** | ATT&CK v20 berversi, operator/precondition template, tool catalog. |
 
@@ -132,9 +132,13 @@ sequenceDiagram
             X-->>C: observation + artifact ref
             C->>V: V4 effect check
             V-->>C: verdict + evidence
-            opt effect verified
+            alt V4 PASS (efek terbukti)
                 C->>E: evaluate(evidence)
-                E-->>C: reward + fact/state delta
+                E-->>C: reward + fact/state delta + evidence
+            else V4 UNKNOWN / REJECT
+                C->>E: evaluate(efek 0, verdict)
+                E-->>C: reward efek 0 + catatan rekonsiliasi
+                C->>DB: commit state.reconciled + event
             end
         else REJECT
             V-->>C: kode + feedback refleksi
@@ -147,17 +151,21 @@ sequenceDiagram
 
 ```mermaid
 flowchart LR
-    ENTRY["entrypoints: api, ws, worker, cli"] --> APP["application / use case"]
+    ENTRY["entrypoints: api, ws, mission worker,<br/>execution worker, cli"] --> APP["application / use case"]
     APP --> DOM["domain: entity, aturan, port"]
     INFRA["adapters: Postgres, Redis, Neo4j, Docker, LiteLLM"] --> APP
-    CONTRACT["contracts: action, event, verdict, scope, lineage"] --> DOM
+    CONTRACT["contracts: action, event, verdict, scope, lineage"]
     APP --> CONTRACT
+    DOM --> CONTRACT
 ```
+
+Panah = arah dependensi compile-time (`X → Y` berarti X bergantung pada Y);
+`contracts/` adalah shared kernel tanpa dependensi ke modul lain.
 
 Aturan yang ditegakkan di CI/review:
 
 1. `domain/` tidak mengimpor framework, DB, atau LLM SDK.
-2. `application/` hanya bergantung pada `domain/` dan port; adapter dirakit di
+2. `application/` hanya bergantung pada `domain/`, `contracts/`, dan port; adapter dirakit di
    composition root (`app/wiring`).
 3. Modul tidak mengakses tabel modul lain; gunakan port query atau event.
 4. `platform/` tidak mengimpor `modules/`.
@@ -169,16 +177,16 @@ Aturan yang ditegakkan di CI/review:
 | --- | --- | --- |
 | **mission** | `create_mission`, `change_scope`, `get_state`, `transition`, `guidance` | `missions`, `objectives`, `scope_rules`, `scope_proposals`, `guidance`, `approvals`, `budget_ledger` |
 | **orchestration** | `run_turn`, `resume`, `handle_event`, `pause/abort` | `turns`, `checkpoints`, event outbox (via platform) |
-| **subtasks** | `fork`, `join`, `claim_locks` | `subtasks`, `locks`; memakai attempt lewat execution |
+| **subtasks** | `fork`, `join`, `claim_locks` | `subtasks`, `locks`; dispatch/attempt/lease lewat broker `execution` |
 | **planning** | `plan(context)`, `search(root, candidates)`, `reflect(failure)` | `plans`, `intents`, `hypotheses`, `search_stats` (opsional) |
 | **verification** | `pre_check`, `post_check` | `verdicts` |
 | **execution** | `dispatch`, `send_input`, `cancel`, `sessions` | `attempts`, `sandboxes`, `sessions`, `session_inputs`, `leases` |
 | **artifacts** | `store_spill`, `grep`, `read_slice`, `meta` | metadata artefak; bytes di object store |
-| **evaluation** | `evaluate`, `record_evidence`, `record_fact` | `evidence`, `facts`, `rewards`, `findings`, `assets`, `asset_relations` |
+| **evaluation** | `evaluate`, `record_evidence`, `record_fact` | `evidence`, `facts`, `rewards`, `findings`, `assets`, `asset_relations`, `technique_instances` |
 | **graph** | `frontier`, `path`, `upsert_from_event` | proyeksi Neo4j; tanpa tabel SSOT |
 | **transparency** | `get_entity`, `lineage`, `search` | read-only view atas SSOT + lineage index |
 | **knowledge** | `technique`, `operators`, `tool` | metadata `attack_pack_versions` |
-| **memory** | `build_context`, `add_reflection`, `search` | `reflections`, `summaries` (dapat di-rebuild) |
+| **memory** | `build_context`, `add_reflection`, `search` | `reflections` (SSOT PostgreSQL), `summaries` (proyeksi yang dapat di-rebuild) |
 | **reporting** | `compose`, `render` | `reports`, `report_sections` |
 
 **Runtime:** satu image menghasilkan beberapa proses (`api`, `ws`, mission
@@ -196,7 +204,8 @@ event.
   atau LLM.
 - Error domain memiliki `code`, `message`, `retryable`; dependency gagal pada
   verifier/eksekusi dipetakan ke `REJECT`/`UNAVAILABLE` (fail-closed); error
-  tak terduga menandai mission `PAUSED`/`STUCK`, bukan state tak jelas.
+  tak terduga menandai mission `PAUSED` (fail-safe) dengan alasan, bukan state
+  tak jelas.
 
 Struktur repo: **monorepo**, backend modular monolith, frontend TypeScript,
 slice vertikal per kemampuan dan slice horizontal untuk platform bersama.
@@ -214,6 +223,9 @@ flowchart TB
     API --> NEO[("neo4j")]
     API --> OBJ[("object store")]
     API --> WORK["execution worker"]
+    WORK --> PG
+    WORK --> RD
+    WORK --> OBJ
     WORK --> SBX["sandbox pool (ephemeral)"]
     SBX -->|"egress allowlist"| RANGE["target / DCR"]
     HARNESS["benchmark harness + scorer<br/>(network/account terpisah)"] -.->|"brief via API normal;<br/>tanpa akses sandbox"| API
@@ -238,7 +250,7 @@ Aturan deployment:
 | Single writer | Lock per mission (`FOR UPDATE`/advisory lock di PostgreSQL); hanya satu worker memproses turn mission. Lock resource/session dan lease job/session juga otoritatif di PostgreSQL; Redis hanya event/cache. |
 | Idempotensi | `request_id`/`Idempotency-Key`, `attempt_id`, `event_id`, `action_fingerprint` unik; replay mengembalikan hasil sama. |
 | Event bus | Redis Streams at-least-once; consumer idempoten; Redis boleh hilang, outbox mengirim ulang. |
-| Proyeksi | Neo4j, UI, memory dapat di-rebuild dari event; tidak pernah jalur tulis utama. |
+| Proyeksi | Neo4j, UI, dan `Summary`/embedding memory dapat di-rebuild dari event; `Reflection` tetap SSOT di PostgreSQL; proyeksi tidak pernah jalur tulis utama. |
 | Kegagalan | Dependency gagal → fail-closed; state tidak pasti ditandai `UNKNOWN`, direkonsiliasi lewat probe aman. |
 
 Detail data, event, dan lineage ada di [data.md](data.md).
@@ -247,7 +259,7 @@ Detail data, event, dan lineage ada di [data.md](data.md).
 
 | Kategori | Target |
 | --- | --- |
-| Keamanan | 0 eksekusi target tanpa pre-check verdict PASS + scope match; 0 klaim efek/Evidence tanpa verdict V4; 0 oracle access; audit tamper-evident. |
+| Keamanan | 0 eksekusi target tanpa pre-check verdict PASS + scope match; 0 klaim efek/state-change tanpa V4 PASS; Evidence read-only sah via pre-check PASS + artifact/lineage; 0 Evidence tanpa sumber; 0 oracle access; audit tamper-evident. |
 | Long-horizon | Mission ratusan–ribuan turn dapat checkpoint/resume; state dipadatkan tanpa kehilangan bukti. |
 | Keandalan | Crash control plane dapat dilanjutkan dari checkpoint; retry tidak menduplikasi aksi. |
 | Performa | Event UI end-to-end < 1 detik pada beban normal; pencarian dibatasi budget node/waktu. |

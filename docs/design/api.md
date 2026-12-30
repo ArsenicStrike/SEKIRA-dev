@@ -26,11 +26,14 @@
 | `POST` | `/missions/{id}/start` | `SCOPED → RUNNING` (Leader, revalidasi) |
 | `POST` | `/missions/{id}/pause` | Pause graceful di batas turn (aksi/cabang berjalan ditunggu) |
 | `POST` | `/missions/{id}/resume` | Resume dari checkpoint |
-| `POST` | `/missions/{id}/abort` | Abort mission + cleanup |
+| `POST` | `/missions/{id}/abort` | Abort mission + cleanup; ekuivalen kill switch `scope=mission`; menulis `mission.status_changed` + `kill_switch.activated` via outbox |
 | `POST` | `/missions/{id}/guidance` | Arahan terstruktur Leader; membuka `STUCK → RUNNING` atau konteks saat `PAUSED`; event `guidance.recorded` |
-| `POST` | `/kill-switch` | Kill switch global (`scope=all`) atau per mission; idempoten, preemptif, cleanup |
+| `GET` | `/missions/{id}/guidance` | Daftar guidance mission |
+| `POST` | `/kill-switch` | Kill switch global (`scope=all`) atau per mission (`scope=mission`); idempoten, preemptif, cleanup via outbox |
 | `GET` | `/missions/{id}/state` | Snapshot state + `state_version` |
 | `GET` | `/missions/{id}/turns` | Daftar turn untuk loop inspector |
+| `GET` | `/missions/{id}/search-stats` | Statistik search per turn (candidates, expanded nodes, selected) |
+| `GET` | `/missions/{id}/memory` | Ringkasan memori (`Summary`, `source_event_ids`, rebuildable) + refleksi terindeks |
 | `GET` | `/missions/{id}/checkpoints` | Daftar checkpoint |
 | `GET` | `/missions/{id}/checkpoints/{cid}` | Metadata + tautan unduh snapshot (Leader, diaudit) |
 | `GET` | `/missions/{id}/budget` | Budget ledger (limits, used) |
@@ -50,6 +53,9 @@
 
 Hanya Leader yang dapat approve/reject scope proposal; pembuat usulan dicatat
 sebagai actor. Usulan tidak mengubah `scope_version` sampai disetujui.
+Approve/reject menulis `ScopeProposal` + `Approval` + (`ScopeRule`/`scope_version`
+bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
+(`EXPIRED`/`INVALIDATED`) dan ScopeProposal (`EXPIRED`) sekaligus.
 
 ### Objective, Rencana, Graph, Bukti, Laporan
 
@@ -64,18 +70,22 @@ sebagai actor. Usulan tidak mengubah `scope_version` sampai disetujui.
 | `GET` | `/missions/{id}/attempts` | Attempt + pre/post verdict |
 | `GET` | `/missions/{id}/rewards` | Reward + komponen + grounding |
 | `GET` | `/missions/{id}/reflections` | Refleksi + context signature |
-| `GET` | `/missions/{id}/graph` | Snapshot/query living attack graph |
+| `GET` | `/missions/{id}/graph` | Snapshot/query living attack graph + `graph_version` |
+| `GET` | `/missions/{id}/graph/frontier` | Frontier tugas/graph untuk planner + loop inspector (`state_version`, `graph_version`, kandidat) |
 | `GET` | `/missions/{id}/graph/path` | Query path (filter status/keyakinan) |
 | `GET` | `/missions/{id}/assets` | Asset/target + scope status + keyakinan |
 | `GET` | `/missions/{id}/relationships` | Relasi aset + evidence |
 | `GET` | `/missions/{id}/facts` | Fact ledger (predikat/status) |
+| `GET` | `/missions/{id}/technique-instances` | TechniqueInstance + target/evidence/status |
 | `GET` | `/missions/{id}/observations` | Observation + spill/handle |
 | `GET` | `/missions/{id}/evidence` | Daftar evidence + artifact link |
 | `GET` | `/missions/{id}/evidence/{eid}` | Detail evidence + claim |
 | `GET` | `/missions/{id}/findings` | Finding candidate/verified |
-| `POST` | `/findings/{fid}/verify` | Review Leader; status tetap butuh evidence (tidak override bukti) |
-| `GET` | `/missions/{id}/report` | Laporan terstruktur + ekspor |
-| `POST` | `/missions/{id}/report/render` | Render laporan final berversi |
+| `POST` | `/findings/{fid}/verify` | Review Leader: body `{decision: verify/keep_candidate, reason}`; precondition Finding `CANDIDATE` dengan minimal 1 `evidence_refs`; sukses `200` → `VERIFIED`/tetap `CANDIDATE` + event `finding.updated`; `422` bila evidence kurang (tidak pernah override bukti), `409` bila status tidak sah |
+| `GET` | `/missions/{id}/report` | Laporan terstruktur + ekspor versi aktif |
+| `POST` | `/missions/{id}/report/render` | Render laporan final berversi + event `report.versioned` |
+| `GET` | `/missions/{id}/report/versions` | Daftar versi laporan |
+| `GET` | `/missions/{id}/report/versions/{v}` | Detail/ekspor versi laporan tertentu |
 
 ### Explorer, Lineage, Artefak
 
@@ -101,8 +111,9 @@ sebagai actor. Usulan tidak mengubah `scope_version` sampai disetujui.
 | `DELETE` | `/sessions/{sid}` | Tutup session + alasan |
 | `GET` | `/missions/{id}/events` | Event log (seq/cursor, filter tipe) |
 | `GET` | `/missions/{id}/logs` | Log eksekusi terstruktur (redacted) |
+| `POST` | `/auth/reauth` | Step-up re-auth Leader; menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS |
 | `GET` | `/health` | Liveness/readiness komponen |
-| `GET` | `/config` | Versi, model terdaftar (tanpa secret), ATT&CK version |
+| `GET` | `/config` | Versi, model terdaftar, fallback, tool catalog + allowlist, ATT&CK version (tanpa secret) |
 
 Respons daftar: `id`, `type`, `status`, `summary`, `updated_at`,
 `next_cursor`. Detail menyertakan `_links` lineage dan field terstruktur.
@@ -130,6 +141,8 @@ bila scope/otoritas gagal.
   "version": 1,
   "occurred_at": "2026-01-01T10:00:05.120Z",
   "state_version": 149,
+  "prev_event_hash": "sha256:...",
+  "event_hash": "sha256:...",
   "payload": { "attempt_id": "att_5", "stream": "stdout", "chunk_index": 3, "preview": "...", "artifact_id": "art_9" }
 }
 ```
@@ -138,11 +151,14 @@ bila scope/otoritas gagal.
 
 | `type` | Payload (semua wajib `request_id`) | Efek |
 | --- | --- | --- |
-| `subscribe` | `{request_id, types?: [...]}` | Filter event (opsional) |
+| `subscribe` | `{request_id, types?: [...], since_seq?: integer}` | Filter event + replay dari event store untuk `seq > since_seq` |
 | `session.input` | `{request_id, session_id, input_id, data}` | Input ke PTY/tmux via verifier + lease |
-| `session.interrupt` | `{request_id, session_id, signal}` | Interrupt tercatat |
-| `approval.decision` | `{request_id, approval_id, decision, reason}` | Sama dengan REST approval |
+| `session.interrupt` | `{request_id, session_id, signal}` | Interrupt tercatat (`kind=control`) |
+| `approval.decision` | `{request_id, approval_id, decision, reason, re_auth_token?}` | Sama dengan REST approval; untuk approval risk `critical`/scope proposal wajib `re_auth_token` sekali pakai dari `/auth/reauth`, jika tidak → `403 STEP_UP_REQUIRED` |
 | `ping` | `{request_id}` | Keepalive |
+
+Abort/kill switch, aktivasi `trusted-session`, dan perubahan scope hanya lewat
+REST dengan step-up re-auth, bukan perintah WS.
 
 Respons berupa event hasil atau error dengan `request_id` yang sama. Error WS
 memakai objek error yang sama dengan REST:
@@ -167,19 +183,21 @@ sequenceDiagram
 
     UI->>WS: connect(cookie/bearer, mission_id)
     WS->>DB: verify auth + mission
-    WS-->>UI: hello {last_seq_available, state_version}
-    UI->>WS: subscribe {since_seq: 120}
+    WS-->>UI: hello {last_seq_available, state_version, stream_epoch}
+    UI->>WS: subscribe {since_seq: 120, types?: [...]}
     WS->>DB: replay events seq > 120
     WS->>BUS: live subscription
     BUS-->>WS: event seq 121...
     WS-->>UI: events berurutan
-    Note over UI: gap/terlalu jauh → ambil snapshot /state lalu subscribe
+    Note over UI: gap/terlalu jauh → ambil snapshot /missions/{id}/state lalu subscribe
 ```
 
 Aturan:
 
 - Klien menyimpan `last_seq`; event duplikat diabaikan berdasarkan `event_id`.
-- Reconnect mengirim `since_seq`; gateway replay dari event store lalu live.
+- `subscribe.since_seq` opsional: bila ada, gateway replay event `seq > since_seq`
+  lalu beralih ke live tanpa celah; `hello.last_seq_available`/`stream_epoch`
+  menandai batas replay (epoch berubah saat event log di-reset/dimigrasi).
 - Jika celah terlalu besar, klien mengambil `GET /missions/{id}/state` + subscribe live.
 - Backpressure: output streaming boleh dijatuhkan sementara (tetap tersimpan
   sebagai artefak) dengan ringkasan akhir; event approval/status/kill switch
@@ -192,18 +210,20 @@ di-stream:
 
 | Golongan | Event |
 | --- | --- |
-| Mission | `mission.created`, `mission.status_changed`, `turn.started`, `turn.finished`, `checkpoint.created` |
+| Mission | `mission.created`, `mission.status_changed`, `turn.started`, `turn.finished`, `budget.updated`, `checkpoint.created` |
 | Plan/Knowledge | `objective.updated`, `plan.versioned`, `intent.updated`, `hypothesis.updated`, `reflection.created`, `guidance.recorded` |
-| Verification | `action.proposed`, `verification.completed`, `approval.requested`, `approval.decided`, `approval.expired`, `approval.invalidated` |
-| Execution | `sandbox.status_changed`, `execution.dispatched`, `execution.output`, `execution.completed`, `state.reconciled` |
+| Verification | `action.proposed`, `action.status_changed`, `verification.completed`, `approval.requested`, `approval.decided`, `approval.expired`, `approval.invalidated`, `approval.consumed` |
+| Execution | `lock.acquired`, `lock.released`, `lease.acquired`, `lease.released`, `lease.expired`, `sandbox.status_changed`, `execution.dispatched`, `execution.output`, `execution.completed`, `attempt.status_changed`, `state.reconciled` |
 | Session | `session.created`, `session.status_changed`, `session.input`, `session.closed` |
 | Parallel | `subtask.forked`, `subtask.joined` |
 | Artifact/Output | `observation.spilled` |
-| Knowledge/Graph | `fact.recorded`, `evidence.recorded`, `finding.updated`, `graph.updated`, `reward.evaluated` |
-| Control | `kill_switch.activated`, `scope.changed`, `scope.proposal.created`, `scope.proposal.decided` |
+| Knowledge/Graph | `evidence.recorded`, `fact.recorded`, `asset.updated`, `relation.updated`, `technique_instance.recorded`, `finding.updated`, `reward.evaluated`, `report.versioned` |
+| Control | `kill_switch.activated`, `scope.changed`, `scope.proposal.created`, `scope.proposal.decided`, `scope.proposal.expired` |
 
-`metrics.updated` adalah pesan turunan/ringkasan non-persisten (bukan event
-domain, tidak masuk event log).
+`metrics.updated` dan `graph.updated` adalah pesan turunan WebSocket
+non-persisten (bukan event domain, tidak masuk event log). `graph.updated`
+membawa delta proyeksi sesuai kontrak payload di
+[data.md §5](data.md#5-living-attack-graph-proyeksi-neo4j).
 
 ## 4. Kontrol Interaktif
 
@@ -213,7 +233,8 @@ domain, tidak masuk event log).
   diverifikasi, dan dicatat. Input bersamaan ke session sama ditolak `409`.
 - Mode default `interactive-per-action` (setiap input diverifikasi V0–V2, plus
   V3 bila perlu; V4 untuk klaim efek); `trusted-session` hanya bila Leader
-  mengaktifkan eksplisit (wajib re-auth) dan tetap dibatasi RoE.
+  mengaktifkan eksplisit via REST dengan re-auth dan **tetap** memverifikasi
+  V0–V2 tiap input (V3 bila perlu, V4 bila klaim efek) serta dibatasi RoE.
 - Output terminal di-stream ke UI; untuk agent/LLM hanya preview + handle
   artefak; detail lewat `artifacts/{id}/grep` atau `slice`.
 - Browser view menampilkan screenshot/DOM stream; kontrol hanya jika
@@ -237,7 +258,7 @@ domain, tidak masuk event log).
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | Schema/argumen salah |
 | 401 | `UNAUTHENTICATED` | Token tidak ada/kedaluwarsa |
-| 403 | `FORBIDDEN`, `SCOPE_VIOLATION` | Tidak berwenang / di luar scope |
+| 403 | `FORBIDDEN`, `SCOPE_VIOLATION`, `STEP_UP_REQUIRED` | Tidak berwenang / di luar scope / perlu re-auth untuk aksi sensitif |
 | 404 | `NOT_FOUND` | Entitas tidak ada |
 | 409 | `STATE_CONFLICT`, `APPROVAL_REQUIRED`, `APPROVAL_EXPIRED`, `APPROVAL_INVALIDATED`, `SESSION_BUSY` | Transisi tidak sah / approval kedaluwarsa atau berubah / session ditulis pihak lain |
 | 422 | `POLICY_REJECTED` | Verifier menolak (precondition/policy) |
@@ -258,5 +279,6 @@ domain, tidak masuk event log).
   cek V0–V3 sebelum dispatch.
 - Re-auth wajib untuk aksi sensitif sesuai [security.md](security.md) (approve
   scope proposal, aktifkan `trusted-session`, abort/kill switch, approve aksi
-  `critical`).
+  `critical`); gunakan `/auth/reauth` untuk `re_auth_token` sekali pakai.
+  Approval `critical` via WS tanpa token valid ditolak `403 STEP_UP_REQUIRED`.
 - Semua request mutasi diaudit; field sensitif diredaksi server-side.

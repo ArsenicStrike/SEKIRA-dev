@@ -144,10 +144,13 @@ state-changing dan commit tetap sequential. Detail aturan dan anti-duplikasi:
 
 - **Node**: host, service, endpoint, identity, credential, session, process,
   finding, objective/subgoal, technique instance, evidence ref.
-- **Edge**: `HOSTS`/`HAS_SERVICE`, `EXPOSES`, `REACHABLE_TO`, `AUTHENTICATES_TO`,
-  `TRUSTS`, `CONTROLS`, `DEPENDS_ON`, `HAS_SESSION`, `SUPPORTS`, `GROUNDED_BY`,
-  `EVIDENCE_FOR`, `PART_OF`, `DERIVED_FROM` (pemetaan di [data.md](data.md#5-living-attack-graph-proyeksi-neo4j)).
-- **Status**: `hypothesized`, `observed`, `verified`, `disproven`, `stale`.
+- **Edge**: `HAS_SERVICE` (dari `AssetRelation.HOSTS`), `EXPOSES`,
+  `REACHABLE_TO`, `AUTHENTICATES_TO`, `TRUSTS`, `CONTROLS`, `DEPENDS_ON`,
+  `HAS_SESSION`, `SUPPORTS`, `GROUNDED_BY`, `EVIDENCE_FOR`, `PART_OF`,
+  `DERIVED_FROM` (pemetaan di [data.md](data.md#5-living-attack-graph-proyeksi-neo4j)).
+- **Status**: `graph_status` ∈ `hypothesized`, `observed`, `verified`,
+  `disproven`, `stale`; dipetakan dari status objek kanonik sesuai
+  [data.md §5](data.md#5-living-attack-graph-proyeksi-neo4j).
 - Setiap node/edge memiliki `evidence_refs`/sumber; pembuktian salah menandai
   `disproven` (tidak dihapus). Neo4j adalah proyeksi dari SSOT.
 
@@ -155,17 +158,17 @@ state-changing dan commit tetap sequential. Detail aturan dan anti-duplikasi:
 
 ```mermaid
 flowchart LR
-    OBS["Observation + artifact"] --> EV["Evidence (V4)"]
-    EV --> C["Finding candidate"]
+    OBS["Observation + artifact"] --> EV["Evidence (V4 untuk efek; pre-check untuk read-only)"]
+    EV --> C["Finding CANDIDATE<br/>(wajib ≥1 evidence/artefak)"]
     C --> V["Validasi + dedup + ATT&CK mapping"]
     V --> F["Finding VERIFIED"]
     F --> R["Report"]
-    V -->|bukti kurang| X["Tidak dipublikasikan<br/>(tetap di log)"]
+    V -->|evidence belum cukup| K["Tetap CANDIDATE<br/>(tidak masuk report)"]
 ```
 
 | Aturan | Ketentuan |
 | --- | --- |
-| Finding tanpa bukti | Tidak boleh; kandidat tetap terlihat dengan status `CANDIDATE` |
+| Finding tanpa bukti | Tidak boleh; kandidat tanpa evidence tetap di log/planning. `CANDIDATE` wajib minimal 1 `evidence_refs`; hanya `VERIFIED` (evidence cukup + review Leader) yang masuk report |
 | Field minimum | Judul, deskripsi, target in-scope, technique/tactic, `evidence_id`, dampak, remediasi, status, waktu |
 | Report | Dibangun deterministik dari data terstruktur; LLM boleh merangkum, tiap klaim mewarisi `evidence_id` dan divalidasi |
 | Isi report | Ringkasan eksekutif, scope/RoE aktual, versi ATT&CK, timeline, finding terverifikasi, attack path, coverage terbukti, remediasi, indeks bukti (hash), pernyataan otorisasi |

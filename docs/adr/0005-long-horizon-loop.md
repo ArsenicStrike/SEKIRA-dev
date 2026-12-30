@@ -18,8 +18,10 @@ gangguan.
 - Perencanaan memakai **Neurosymbolic Hybrid Planner**; pemilihan aksi memakai
   **MCGS + LATS Reflection** dengan budget terbatas; refleksi gagal disimpan
   dan memengaruhi prior berikutnya.
-- Penilaian memakai **Decomposed Multi-Grounded Reward**; hanya bukti
-  terverifikasi yang dihitung; klaim tanpa bukti bernilai nol.
+- Penilaian memakai **Decomposed Multi-Grounded Reward**; komponen efek
+  berbasis bukti terverifikasi dan klaim tanpa bukti bernilai nol, sedangkan
+  komponen cost/risk/novelty berbasis budget ledger, policy/telemetry, atau
+  action fingerprint (lihat kontrak `Reward` di `data.md`).
 - Mekanisme anti-stagnasi, kompresi memori bertingkat, dan kondisi terminasi
   eksplisit wajib ada.
 
