@@ -80,6 +80,12 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    # Runtime Python mengikuti ADR 0010 dan dipin di 3.12; hanya patch yang diizinkan.
+    ignore:
+      - dependency-name: "python"
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
     groups:
       docker-minor-patch:
         patterns:
@@ -125,6 +131,11 @@ updates:
     labels:
       - "dependencies"
       - "docker"
+    # Upgrade major PostgreSQL memerlukan uji migrasi dan jalur upgrade volume eksplisit.
+    ignore:
+      - dependency-name: "postgres"
+        update-types:
+          - "version-update:semver-major"
     groups:
       compose-minor-patch:
         patterns:
