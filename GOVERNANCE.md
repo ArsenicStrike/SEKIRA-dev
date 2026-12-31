@@ -13,6 +13,10 @@ tata kelola dilakukan di SEKIRA. Dokumen ini melengkapi
   verifier, sandbox, kill switch, atau audit harus ditinjau dengan hati-hati.
 - **Konsensus yang bekerja:** diskusi publik didorong, tetapi maintainer tetap
   bertanggung jawab atas keputusan akhir.
+- **Dual-use dan keselamatan:** SEKIRA sengaja menyediakan kapabilitas
+  full-spektrum untuk simulasi adversary pada sistem salinan/lab terotorisasi;
+  keputusan tata kelola menjaga kontrol keselamatan, bukan melarang kapabilitas
+  offensive semata-mata karena bersifat dual-use.
 - **Lisensi:** proyek dilisensikan di bawah Apache License 2.0.
 
 ## Peran
@@ -58,6 +62,10 @@ digantikan; ADR baru dapat menandai ADR lama sebagai `Superseded`.
   [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) dan [ETHICS.md](ETHICS.md).
 - Perubahan yang melemahkan prinsip fail-closed, deny-by-default,
   evidence-grounded, atau kill switch dapat ditolak.
+- Kapabilitas full-spektrum (termasuk persistence/backdoor, C2, dan exfiltration)
+  boleh dikembangkan selama tetap terikat pada objective, scope, RoE, verifier,
+  approval, sandbox, audit, dan kill switch; penggunaannya hanya untuk sistem
+  salinan/lab terotorisasi, bukan sistem produksi dengan pengguna nyata.
 
 ### Konflik kepentingan
 

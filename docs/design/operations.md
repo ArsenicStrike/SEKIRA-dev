@@ -186,8 +186,9 @@ Keputusan framework dan library dicatat di
 scaffold; implementasi fitur domain ditambahkan bertahap di atas kontrak
 bersamanya.
 
-- Jangan menjalankan SEKIRA dengan kredensial/jaringan produksi tanpa isolasi
-  yang disetujui.
+- Jalankan SEKIRA hanya pada sistem salinan/lab/cyber range terisolasi yang
+  terotorisasi — bukan pada sistem produksi yang melayani pengguna nyata — dan
+  jangan memakai kredensial/jaringan produksi tanpa isolasi yang disetujui.
 - Pisahkan akun/secret lab; rotasi secret setelah engagement.
 - Pastikan kill switch dapat dijangkau meski UI bermasalah (CLI atau endpoint
   darurat terautentikasi).

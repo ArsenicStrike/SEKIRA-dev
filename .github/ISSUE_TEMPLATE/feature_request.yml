@@ -6,7 +6,10 @@ body:
     attributes:
       value: |
         Untuk perubahan arsitektur atau kontrak yang signifikan, jelaskan
-        konteks dan dampaknya. Jangan memasukkan data target nyata atau secret.
+        konteks dan dampaknya. Kapabilitas full-spektrum (termasuk persistence,
+        C2, exfiltration, dan impact) boleh diusulkan selama terikat pada
+        kontrol keselamatan dan ditujukan untuk sistem salinan/lab terotorisasi.
+        Jangan memasukkan data dari sistem produksi atau secret.
 
   - type: textarea
     id: masalah
@@ -61,7 +64,7 @@ body:
     attributes:
       label: Konfirmasi
       options:
-        - label: Saya sudah membaca ETHICS.md dan tidak mengusulkan fitur yang melanggar batas etika/otorisasi.
+        - label: Saya sudah membaca ETHICS.md; usulan ini tidak melemahkan kontrol keselamatan dan hanya ditujukan untuk simulasi pada sistem salinan/lab terotorisasi.
           required: true
         - label: Saya tidak menyertakan secret, token, atau data sensitif dalam usulan ini.
           required: true

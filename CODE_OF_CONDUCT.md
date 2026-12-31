@@ -33,8 +33,9 @@ Contoh perilaku yang tidak dapat diterima:
 - Mengungkit atau membagikan informasi pribadi orang lain tanpa izin
   eksplisit, seperti alamat fisik atau alamat email.
 - Perilaku lain yang dapat dianggap tidak pantas dalam lingkungan profesional.
-- Permintaan atau ajakan untuk menggunakan SEKIRA terhadap sistem tanpa
-  otorisasi, atau untuk melanggar prinsip etika di [ETHICS.md](ETHICS.md).
+- Permintaan atau ajakan untuk menggunakan SEKIRA terhadap sistem produksi
+  yang dipakai pengguna nyata, sistem tanpa otorisasi, atau di luar sistem
+  salinan/lab terisolasi yang ditetapkan di [ETHICS.md](ETHICS.md).
 
 ## Tanggung Jawab Penegakan
 
@@ -53,7 +54,9 @@ Code of Conduct ini berlaku di semua ruang komunitas proyek, termasuk issue,
 pull request, diskusi, wiki, security advisory, dan kanal komunikasi
 lain yang dikelola proyek. Code of Conduct juga berlaku ketika seseorang
 mewakili proyek di ruang publik, misalnya melalui akun resmi atau acara yang
-diselenggarakan proyek.
+diselenggarakan proyek. Kapabilitas offensive full-spektrum SEKIRA bukan
+pelanggaran dengan sendirinya; yang dilarang adalah penyalahgunaan, penggunaan
+di luar sistem salinan/lab terotorisasi, atau melemahkan kontrol keselamatan.
 
 ## Pelaporan dan Penegakan
 

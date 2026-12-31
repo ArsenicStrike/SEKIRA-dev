@@ -1,8 +1,10 @@
 # Kebijakan Keamanan
 
 Keamanan adalah bagian inti SEKIRA. Proyek ini menangani perencanaan dan
-eksekusi simulasi adversary, sehingga kerentanan pada kontrol scope, approval,
-sandbox, verifier, atau audit diperlakukan serius.
+eksekusi **simulasi adversary full-spektrum** (termasuk persistence/backdoor,
+C2, lateral movement, collection, exfiltration, dan impact) pada sistem salinan
+dan lab terisolasi yang terotorisasi. Karena itu, kerentanan pada kontrol scope,
+approval, sandbox, verifier, atau audit diperlakukan serius.
 
 ## Versi yang Didukung
 
@@ -25,12 +27,14 @@ Sertakan sebanyak mungkin informasi berikut tanpa data sensitif:
 
 - Deskripsi kerentanan dan komponen/versi/commit yang terdampak.
 - Dampak keamanan dan prasyarat eksploitasi.
-- Langkah reproduksi pada lingkungan lokal/lab yang Anda miliki.
+- Langkah reproduksi pada sistem salinan/lab yang Anda miliki atau memiliki
+  otorisasi.
 - Proof-of-concept minimal bila aman untuk dibagikan.
 - Saran perbaikan bila ada.
 
-Jangan menyertakan secret, token, kredensial, data pribadi, atau data target
-nyata dalam laporan. Redaksi log dan artefak sebelum dilampirkan.
+Jangan menyertakan secret, token, kredensial, data pribadi nyata, atau data
+dari sistem produksi dalam laporan. Redaksi log dan artefak sebelum
+dilampirkan.
 
 ## Cakupan
 
@@ -42,11 +46,15 @@ Dalam cakupan:
 - Kelemahan desain/implementasi pada scope enforcement, verifier cascade,
   approval, kill switch, sandbox isolation, output spill/grep, lineage/audit,
   dan penanganan secret.
+- Kelemahan yang memungkinkan simulasi keluar dari sistem salinan/lab
+  terotorisasi, melewati kontrol keselamatan, atau mencemari host/jaringan
+  produksi.
 
 Di luar cakupan:
 
-- Target, sistem, atau data pihak ketiga; jangan menguji sistem yang tidak Anda
-  miliki atau tidak memiliki otorisasi tertulis.
+- Sistem produksi yang melayani pengguna nyata, layanan publik, atau sistem
+  pihak ketiga tanpa otorisasi tertulis; jangan menguji sistem yang tidak Anda
+  miliki atau tidak berhak untuk uji.
 - Deployment yang dimodifikasi atau dikonfigurasi tidak aman oleh operator.
 - Serangan social engineering terhadap maintainer/kontributor.
 - Kerentanan pada dependensi pihak ketiga yang belum berdampak khusus pada
@@ -63,9 +71,10 @@ Di luar cakupan:
 
 ## Safe Harbor untuk Riset
 
-Riset keamanan yang dilakukan dengan itikad baik pada salinan lokal/lab milik
-Anda dan mengikuti [ETHICS.md](ETHICS.md) dipersilakan. Jangan mengakses data
-orang lain, mengganggu layanan, atau menggunakan teknik yang melanggar hukum.
+Riset keamanan yang dilakukan dengan itikad baik pada salinan lokal/lab/cyber
+range milik Anda atau yang Anda miliki otorisasi, dan mengikuti
+[ETHICS.md](ETHICS.md), dipersilakan. Jangan mengakses data orang lain,
+mengganggu layanan produksi, atau menggunakan teknik yang melanggar hukum.
 Kebijakan ini bukan nasihat hukum dan tidak memberi otorisasi atas sistem pihak
 ketiga.
 

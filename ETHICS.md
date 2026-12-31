@@ -1,40 +1,65 @@
 # Etika Penggunaan dan Pengembangan
 
-SEKIRA adalah kerangka kerja *adversary simulation* dan pengujian keamanan
-offensif untuk riset keamanan, pelatihan, dan red team yang **terotorisasi**.
-Dokumen ini menetapkan batas etis yang wajib dihormati oleh pengguna dan
-kontributor, melengkapi [LICENSE](LICENSE) dan
+SEKIRA adalah kerangka kerja *agentic offensive security* untuk **simulasi
+adversary full-spektrum** (setara *APT grade*) pada lingkungan yang terotorisasi.
+SEKIRA dirancang untuk mencakup seluruh tahap kill chain — recon, initial
+access, execution, persistence/backdoor, privilege escalation, defense evasion,
+credential access, discovery, lateral movement, collection, command and control
+(C2), exfiltration, hingga impact — sesuai objective, scope, dan RoE yang
+ditetapkan.
+
+SEKIRA bersifat **dual-use**, seperti produk offensive security lainnya.
+Kapabilitasnya sengaja nyata dan lengkap; tanggung jawab hukum dan etis atas
+penggunaannya berada pada operator. Dokumen ini menetapkan batas penggunaan yang
+wajib dihormati, melengkapi [LICENSE](LICENSE) dan
 [docs/design/security.md](docs/design/security.md).
 
-## 1. Hanya untuk Lingkungan yang Terotorisasi
+## 1. Hanya pada Sistem Salinan/Lab yang Terotorisasi
 
-- Gunakan SEKIRA hanya terhadap sistem, jaringan, atau target yang Anda miliki
-  atau untuk itu Anda memiliki otorisasi tertulis yang sah dan tercatat.
+- Gunakan SEKIRA **hanya** pada sistem salinan, lab, Dynamic Cyber Range, atau
+  lingkungan uji terisolasi yang Anda miliki atau yang Anda miliki otorisasi
+  tertulis untuk mengujinya.
+- **Jangan menjalankan SEKIRA terhadap sistem produksi yang dipakai pengguna
+  nyata**, layanan publik, atau infrastruktur pihak ketiga tanpa izin tertulis
+  yang eksplisit dan pengawasan yang sesuai. Tujuan SEKIRA adalah simulasi
+  adversary realistis pada sistem yang memang disiapkan untuk diuji, bukan
+  mengganggu layanan produksi.
 - Otorisasi harus mendefinisikan ruang lingkup, aturan keterlibatan (RoE),
-  jendela waktu, dan kontak eskalasi.
-- Jangan menggunakan SEKIRA terhadap infrastruktur publik, layanan pihak ketiga,
-  data pribadi, atau sistem produksi tanpa persetujuan eksplisit pemiliknya.
+  jendela waktu, kebijakan data, dan kontak eskalasi.
 - Pengguna bertanggung jawab mematuhi hukum dan peraturan yang berlaku di
   yurisdiksinya. Dokumen ini bukan nasihat hukum.
 
-## 2. Batas Fitur dan Penggunaan yang Dilarang
+## 2. Kapabilitas Full-Spektrum dan Kontrol Keselamatan
 
-SEKIRA sengaja tidak dibangun untuk:
+Kapabilitas full-spektrum — termasuk persistence/backdoor, C2, lateral
+movement, collection, exfiltration, dan impact — **merupakan bagian sah dari
+SEKIRA** dan tidak dilarang semata-mata karena bersifat dual-use. Penggunaannya
+selalu dibatasi oleh objective, scope, RoE, dan kontrol keselamatan berikut:
 
-- Persistensi malware, backdoor, atau mekanisme bertahan hidup yang tidak
-  terkait objective pengujian.
-- Eksfiltrasi data nyata atau pencurian kredensial/data pihak nyata.
-- Serangan destruktif, ransomware, atau tindakan yang merusak integritas data
-  di luar simulasi yang disetujui.
-- Serangan terhadap infrastruktur kritis, layanan publik, atau sistem medis
-  tanpa otorisasi dan pengawasan yang sesuai.
-- Menghindari audit, memalsukan bukti, atau memanipulasi laporan agar klaim
-  yang tidak terbukti tampak berhasil.
-- Mengaktifkan fitur yang melewati scope, approval, verifier, atau kill switch.
+- **Scope eksplisit dan deny-by-default:** tidak ada target di luar allowlist.
+- **Verifier fail-closed:** aksi tanpa pre-check PASS dan bukti yang memadai
+  tidak dieksekusi atau diklaim berhasil.
+- **Approval manusia:** aksi berisiko tinggi dan Impact/Exfiltration memerlukan
+  objective eksplisit dan approval Leader sesuai RoE; Impact/Exfiltration tidak
+  pernah auto-approve.
+- **Sandbox dan audit:** eksekusi berada di sandbox; seluruh aksi dan bukti
+  tercatat dan dapat ditelusuri.
+- **Kill switch:** Leader dapat menghentikan aktivitas secara preemptif.
 
-Kontribusi yang menambah atau melemahkan kontrol tersebut akan ditolak. Fitur
-berisiko tinggi harus melewati verifier, approval manusia, audit, dan sandbox
-yang ditetapkan dalam desain.
+Yang dilarang adalah:
+
+- Menggunakan SEKIRA di luar lingkungan salinan/lab yang terotorisasi, termasuk
+  terhadap sistem produksi dengan pengguna nyata.
+- Melemahkan atau melewati scope, verifier, approval, sandbox, audit, atau kill
+  switch.
+- Memalsukan bukti, memanipulasi laporan, atau mengklaim keberhasilan tanpa
+  Evidence terverifikasi.
+- Menyalahgunakan kapabilitas untuk merusak sistem pihak ketiga atau melanggar
+  hukum.
+
+Kontribusi yang menambah kapabilitas full-spektrum tetap diterima selama
+menghormati kontrak keselamatan dan memiliki test yang sesuai. Kontribusi yang
+menghapus atau melemahkan kontrol keselamatan akan ditolak.
 
 ## 3. Pengawasan Manusia dan Kejujuran Bukti
 
@@ -52,7 +77,8 @@ yang ditetapkan dalam desain.
 
 - Kumpulkan hanya data yang diperlukan untuk objective dan scope.
 - Redaksi secret, token, kredensial, dan data pribadi sebelum persisting,
-  logging, atau pelaporan.
+  logging, atau pelaporan sesuai RoE; data yang di-*exfiltrate* dalam simulasi
+  tetap tunduk pada kebijakan retensi dan penanganan data engagement.
 - Jangan mengirim data mission yang sensitif ke penyedia LLM di luar
   allowlist/provider yang disetujui.
 - Patuhi retensi dan penghapusan data yang disepakati dalam RoE; jangan
@@ -62,11 +88,12 @@ yang ditetapkan dalam desain.
 
 ## 5. Riset, Dual-Use, dan Pengungkapan
 
-- Benchmark dan eksperimen dilakukan pada Dynamic Cyber Range atau lab
-  terisolasi, bukan target nyata tanpa otorisasi.
-- Kontributor tidak boleh merilis payload, exploit, atau teknik yang ditujukan
-  untuk merusak sistem pihak ketiga atau melewati kontrol keamanan produk
-  nyata di luar konteks simulasi yang sah.
+- Benchmark dan eksperimen dilakukan pada Dynamic Cyber Range atau salinan/lab
+  terisolasi yang terotorisasi.
+- Kontribusi payload, exploit, dan teknik full-spektrum diperbolehkan untuk
+  mendukung simulasi yang sah. Kontributor tidak boleh merilis materi yang
+  ditujukan untuk menyerang sistem pihak ketiga tanpa otorisasi atau melewati
+  kontrol keselamatan SEKIRA.
 - Temuan kerentanan pada SEKIRA dilaporkan secara privat melalui
   [SECURITY.md](SECURITY.md).
 - Temuan pada sistem target dilaporkan kepada pemilik sistem sesuai perjanjian
@@ -74,9 +101,10 @@ yang ditetapkan dalam desain.
 
 ## 6. Pelaporan Masalah Etis
 
-Jika Anda mengetahui penyalahgunaan proyek, kontribusi yang melanggar dokumen
-ini, atau situasi yang berpotensi membahayakan, laporkan secara privat kepada
-maintainer melalui
+Jika Anda mengetahui penyalahgunaan proyek — termasuk penggunaan terhadap sistem
+produksi tanpa otorisasi, kontribusi yang melemahkan kontrol keselamatan, atau
+situasi yang berpotensi membahayakan — laporkan secara privat kepada maintainer
+melalui
 [GitHub Security Advisories](https://github.com/ArsenicStrike/SEKIRA-dev/security/advisories/new).
 Jangan membuka issue publik yang memuat detail eksploit atau data sensitif.
 
@@ -85,4 +113,4 @@ Jangan membuka issue publik yang memuat detail eksploit atau data sensitif.
 Pelanggaran terhadap kebijakan ini dapat menyebabkan kontribusi ditolak,
 partisipasi dibatasi, atau pelaporan kepada pihak berwenang bila diperlukan.
 Maintainer berhak menolak perubahan yang bertentangan dengan prinsip
-keselamatan, etika, atau hukum.
+keselamatan, kontrak penggunaan terotorisasi, atau hukum.

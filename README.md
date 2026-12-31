@@ -2,14 +2,23 @@
   <h1>SEKIRA</h1>
 </div>
 
-SEKIRA (Synthetic Entity for Kill-chain Reasoning & Attack) is an agentic offensive security framework
-designed to assist security researchers and red teams in conducting authorized adversary simulations.
+SEKIRA (Synthetic Entity for Kill-chain Reasoning & Attack) is an agentic
+offensive security framework for **full-spectrum, APT-grade adversary
+simulation** on authorized test copies and isolated lab ranges. Its capabilities
+span the kill chain, including persistence/backdoor, C2, lateral movement,
+collection, exfiltration, and impact, bounded by mission objective, scope, RoE,
+verifier, and human approval controls.
+
+Like other dual-use offensive security products, SEKIRA is intended for
+authorized red teaming, adversary emulation, and security research. The operator
+is responsible for lawful and ethical use.
 
 > [!WARNING]
-> **Authorized Use Only.** SEKIRA must not be used against any system without
-> explicit authorization from its owner. This framework is intended solely for
-> lawful security research and authorized security assessments. The authors and
-> contributors assume no responsibility for any misuse of this software.
+> **Authorized copy/lab environments only.** Use SEKIRA only against systems you
+> own or are explicitly authorized in writing to test, and only on copies,
+> isolated labs, or dedicated cyber ranges — **not production systems serving
+> real users**. Never use it against third-party systems without authorization.
+> The authors and contributors assume no responsibility for misuse.
 
 ## Documentation
 

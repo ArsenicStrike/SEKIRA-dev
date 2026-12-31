@@ -4,7 +4,7 @@
 
 | Prinsip | Aturan |
 | --- | --- |
-| Authorized only | Mission hanya RUNNING dengan objective, scope, RoE, dan pernyataan otorisasi Leader |
+| Authorized only | Mission hanya RUNNING dengan objective, scope, RoE, dan pernyataan otorisasi Leader, pada sistem salinan/lab terisolasi (bukan sistem produksi dengan pengguna nyata) |
 | Deny-by-default | Tidak ada target/tool/aksi yang diizinkan tanpa cocok allowlist + lolos verifier |
 | Fail-closed | Verifier/policy/sandbox/penyimpanan bukti error → aksi tidak dijalankan |
 | Least privilege | Tool, container, session, dan agent hanya punya akses minimum |
@@ -219,8 +219,9 @@ flowchart LR
 ### Sebelum Mission
 
 - [ ] Objective + exit condition terverifikasi.
+- [ ] Target adalah sistem salinan/lab/cyber range terisolasi yang terotorisasi, bukan sistem produksi dengan pengguna nyata.
 - [ ] Scope allow/deny eksplisit; tidak ada target di luar izin.
-- [ ] RoE: approval class, larangan destruktif, kebijakan data.
+- [ ] RoE: approval class, larangan destruktif, kebijakan data; Impact/Exfiltration memerlukan objective eksplisit.
 - [ ] Budget (turn, waktu, token, aksi) dan `max_parallel` ditetapkan.
 - [ ] Versi ATT&CK, model, seed, image/tool allowlist tercatat.
 - [ ] Secret minimal; tidak ada secret di prompt.

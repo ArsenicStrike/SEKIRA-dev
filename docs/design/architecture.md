@@ -8,8 +8,11 @@
 | **Execution plane** | Sandbox Docker, tmux/PTY, tool runner, browser, artifact collector | Merencanakan, mengubah scope, commit state domain |
 | **Data plane** | PostgreSQL SSOT+event log, object store, Redis Streams, Neo4j projection | Menjadi sumber kebenaran selain PostgreSQL+object store |
 
-Di luar ruang lingkup v0.1: multi-tenant, multi-user role, persistensi
-malware, eksfiltrasi data nyata, eksekusi di luar sandbox.
+Di luar ruang lingkup v0.1: multi-tenant, multi-user role, dan eksekusi di luar
+sandbox. Persistence/backdoor, C2, lateral movement, collection, exfiltration,
+dan impact termasuk spektrum simulasi yang didukung selama berada dalam
+objective, scope, dan RoE pada sistem salinan/lab terotorisasi; Impact dan
+Exfiltration tetap memerlukan objective eksplisit dan approval.
 
 ## 2. Prinsip Arsitektur
 

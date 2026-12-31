@@ -7,7 +7,8 @@ body:
       value: |
         Terima kasih telah melaporkan bug. Jangan membuka issue publik untuk
         kerentanan keamanan; gunakan GitHub Security Advisories sesuai
-        `SECURITY.md`. Redaksi semua secret, token, dan data sensitif.
+        `SECURITY.md`. Jangan melampirkan data dari sistem produksi. Redaksi
+        semua secret, token, dan data sensitif.
 
   - type: textarea
     id: ringkasan
@@ -79,5 +80,5 @@ body:
           required: true
         - label: Saya tidak melaporkan kerentanan keamanan melalui issue publik.
           required: true
-        - label: Saya sudah meredaksi secret, token, dan data sensitif dari laporan.
+        - label: Saya sudah meredaksi secret, token, dan data sensitif, dan tidak melampirkan data dari sistem produksi.
           required: true

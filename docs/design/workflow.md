@@ -109,8 +109,8 @@ Panah di atas adalah kemungkinan jalur, bukan urutan wajib. Aturan transisi:
 3. **Tactic skipping**: akses/kredensial langsung membuka jalur; taktik tak
    relevan dilewati.
 4. **Scope mengalahkan taktik**: taktik di luar scope/deny tidak direncanakan.
-5. **Impact/Exfiltration default ditolak**; hanya jika objective eksplisit +
-   approval.
+5. **Impact/Exfiltration memerlukan objective eksplisit + approval** (bukan
+   dilarang; keduanya bagian sah dari spektrum simulasi).
 6. **Taktik = guidance**: tidak ada urutan linear wajib; graph dan evidence
    yang menentukan.
 

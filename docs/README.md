@@ -1,13 +1,17 @@
 # Dokumentasi SEKIRA
 
 SEKIRA (**Synthetic Entity for Kill-chain Reasoning & Attack**) adalah framework
-*agentic offensive security* untuk adversary simulation terotorisasi: objective
-dari Leader, eksekusi hanya dalam scope, loop long-horizon untuk kill chain
-end-to-end, dan data yang dapat ditelusuri.
+*agentic offensive security* untuk **simulasi adversary full-spektrum** (APT
+grade) yang terotorisasi: objective dari Leader, eksekusi hanya dalam scope,
+loop long-horizon untuk seluruh kill chain — termasuk persistence/backdoor, C2,
+lateral movement, collection, exfiltration, dan impact — serta data yang dapat
+ditelusuri. SEKIRA bersifat dual-use; kapabilitasnya hanya untuk sistem
+salinan, lab, atau cyber range terisolasi yang disiapkan untuk diuji.
 
 > [!WARNING]
-> Authorized use only. Semua aksi wajib berada dalam scope eksplisit dan
-> melalui verifier. SEKIRA tidak boleh digunakan tanpa izin tertulis.
+> Authorized copy/lab use only. Semua aksi wajib berada dalam scope eksplisit,
+> RoE, dan melalui verifier. Jangan menjalankan SEKIRA terhadap sistem produksi
+> yang dipakai pengguna nyata atau sistem pihak ketiga tanpa izin tertulis.
 
 ## Dokumen
 
@@ -31,7 +35,7 @@ end-to-end, dan data yang dapat ditelusuri.
 
 | Prinsip | Aturan |
 | --- | --- |
-| Authorized & scoped | Tanpa objective+scope valid, mission tidak bisa RUNNING. Tidak ada target di luar allowlist. |
+| Authorized & scoped | Tanpa objective+scope valid, mission tidak bisa RUNNING; hanya pada sistem salinan/lab terotorisasi, bukan produksi dengan pengguna nyata. Tidak ada target di luar allowlist. |
 | Sequential core | Satu Mission Controller, single-writer, satu aksi state-changing per mission pada satu waktu. |
 | Bounded parallelism | Hanya sub-tugas read-only/independen/analisis/simulasi yang boleh paralel; join deterministik; anti-duplikat. |
 | Closed-loop | Setiap aksi dievaluasi terhadap bukti; hasil mengubah world state dan keputusan berikutnya. |

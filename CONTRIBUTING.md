@@ -13,10 +13,14 @@ Sebelum berkontribusi, baca:
 - [Panduan dukungan](SUPPORT.md)
 - [Dokumentasi desain](docs/README.md) dan [ADR](docs/adr/README.md)
 
-> **Hanya untuk penggunaan yang terotorisasi.** SEKIRA adalah kerangka
-> adversary simulation untuk riset keamanan dan red team yang memiliki izin
-> eksplisit. Jangan menguji target di luar laboratorium/lingkungan yang Anda
-> miliki atau memiliki otorisasi tertulis.
+> **Hanya untuk sistem salinan/lab yang terotorisasi.** SEKIRA adalah kerangka
+> simulasi adversary full-spektrum (termasuk persistence/backdoor, C2, lateral
+> movement, collection, exfiltration, dan impact) untuk riset keamanan dan red
+> team yang memiliki izin eksplisit. Gunakan hanya pada salinan, lab, atau
+> cyber range terisolasi yang Anda miliki atau miliki otorisasi tertulis —
+> **bukan pada sistem produksi yang dipakai pengguna nyata** — dan jangan pernah
+> melemahkan kontrol scope, verifier, approval, sandbox, audit, atau kill
+> switch.
 
 ## Lingkungan Pengembangan
 
@@ -104,8 +108,12 @@ Detail lengkap ada di
   scope, approval, kill switch, output spill/grep, dan boundary modul.
 - **Keselamatan:** jangan melemahkan fail-closed, deny-by-default, approval
   manusia, audit, atau kill switch tanpa ADR yang disetujui maintainer.
-- **Data sensitif:** jangan menyertakan secret, token, data target nyata, atau
-  data pribadi dalam issue, PR, log, fixture, atau commit.
+- **Kapabilitas full-spektrum:** kontribusi yang menambah atau memperbaiki
+  kapabilitas offensive (termasuk persistence/backdoor, C2, collection, dan
+  exfiltration) dipersilakan selama tetap berada dalam kontrak keselamatan dan
+  memiliki test yang sesuai.
+- **Data sensitif:** jangan menyertakan secret, token, data dari sistem
+  produksi, atau data pribadi nyata dalam issue, PR, log, fixture, atau commit.
 
 ## Keputusan Arsitektur (ADR)
 
