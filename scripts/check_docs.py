@@ -17,7 +17,7 @@ def slug(text: str) -> str:
 
 
 def main() -> int:
-    files = sorted(ROOT.glob("docs/**/*.md")) + [ROOT / "README.md"]
+    files = [*sorted(ROOT.glob("docs/**/*.md")), ROOT / "README.md"]
     texts = {path: path.read_text(encoding="utf-8") for path in files}
     anchors: dict[Path, set[str]] = {
         path.resolve(): {
@@ -57,10 +57,9 @@ def main() -> int:
             if target.startswith(("http", "mailto:")):
                 continue
             file_part, _, fragment = target.partition("#")
-            if file_part:
-                resolved = (path.parent / file_part).resolve()
-            else:
-                resolved = path.resolve()
+            resolved = (
+                (path.parent / file_part).resolve() if file_part else path.resolve()
+            )
             if not resolved.exists():
                 errors.append(f"LINK {path.relative_to(ROOT)} -> {target}")
             elif (
