@@ -109,6 +109,7 @@ bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
 | `POST` | `/sessions/{sid}/input` | Input interaktif (idempoten, via verifier) |
 | `POST` | `/sessions/{sid}/interrupt` | Interrupt/signal tercatat |
 | `DELETE` | `/sessions/{sid}` | Tutup session + alasan |
+| `POST` | `/sessions/{sid}/trusted-session` | Aktifkan mode `trusted-session` (Leader, `re_auth_token` sekali pakai + izin RoE; tetap verifikasi V0–V2 tiap input; dicabut saat scope berubah) |
 | `GET` | `/missions/{id}/events` | Event log (seq/cursor, filter tipe) |
 | `GET` | `/missions/{id}/logs` | Log eksekusi terstruktur (redacted) |
 | `POST` | `/auth/reauth` | Step-up re-auth Leader; menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS |
@@ -233,8 +234,9 @@ membawa delta proyeksi sesuai kontrak payload di
   diverifikasi, dan dicatat. Input bersamaan ke session sama ditolak `409`.
 - Mode default `interactive-per-action` (setiap input diverifikasi V0–V2, plus
   V3 bila perlu; V4 untuk klaim efek); `trusted-session` hanya bila Leader
-  mengaktifkan eksplisit via REST dengan re-auth dan **tetap** memverifikasi
-  V0–V2 tiap input (V3 bila perlu, V4 bila klaim efek) serta dibatasi RoE.
+  mengaktifkan eksplisit via `POST /sessions/{sid}/trusted-session` dengan
+  `re_auth_token` dan **tetap** memverifikasi V0–V2 tiap input (V3 bila perlu,
+  V4 bila klaim efek) serta dibatasi RoE; dicabut saat scope berubah.
 - Output terminal di-stream ke UI; untuk agent/LLM hanya preview + handle
   artefak; detail lewat `artifacts/{id}/grep` atau `slice`.
 - Browser view menampilkan screenshot/DOM stream; kontrol hanya jika
