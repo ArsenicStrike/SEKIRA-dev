@@ -1,0 +1,121 @@
+"""Mission ORM rows: SQLAlchemy table definitions (platform/persistence layer).
+
+Moved here so application-layer code can import without crossing the
+"application → adapters" module boundary. The adapters package re-exports
+for backward compatibility."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from sekira.platform.persistence.db import Base
+
+
+class MissionRow(Base):
+    __tablename__ = "missions"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('DRAFT','SCOPED','RUNNING','WAITING_APPROVAL','PAUSED',"
+            "'STUCK','ABORTING','COMPLETED','FAILED','ABORTED')",
+            name="ck_missions_status",
+        ),
+        CheckConstraint("state_version >= 0", name="ck_missions_state_version"),
+        CheckConstraint("scope_version >= 0", name="ck_missions_scope_version"),
+        CheckConstraint("last_event_seq >= 0", name="ck_missions_last_event_seq"),
+        CheckConstraint("profile IN ('stealth','coverage','speed')", name="ck_missions_profile"),
+        Index("ix_missions_status", "status"),
+        Index("ix_missions_updated_at", "updated_at"),
+    )
+
+    mission_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    labels: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    scope_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    roe: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    budget: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    profile: Mapped[str] = mapped_column(String(32), nullable=False)
+    seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    attack_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    last_event_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ObjectiveRow(Base):
+    __tablename__ = "objectives"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('ACTIVE','BLOCKED','DONE','ABANDONED')",
+            name="ck_objectives_status",
+        ),
+        CheckConstraint("length(btrim(title)) > 0", name="ck_objectives_title_non_empty"),
+        UniqueConstraint("mission_id", "objective_id", name="uq_objectives_mission_objective"),
+        Index("ix_objectives_mission_id", "mission_id"),
+        Index("ix_objectives_parent_id", "parent_id"),
+    )
+
+    objective_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_objectives_mission_id_missions"),
+        nullable=False,
+    )
+    parent_id: Mapped[str | None] = mapped_column(
+        String(128),
+        ForeignKey("objectives.objective_id", name="fk_objectives_parent_id_objectives"),
+        nullable=True,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    exit_condition: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence_refs: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ScopeRuleRow(Base):
+    __tablename__ = "scope_rules"
+    __table_args__ = (
+        CheckConstraint("kind IN ('allow','deny')", name="ck_scope_rules_kind"),
+        CheckConstraint(
+            "target_type IN ('domain','ip','cidr','url','identity')",
+            name="ck_scope_rules_target_type",
+        ),
+        CheckConstraint("length(btrim(value)) > 0", name="ck_scope_rules_value_non_empty"),
+        Index("ix_scope_rules_mission_id", "mission_id"),
+        Index("ix_scope_rules_mission_scope_version", "mission_id", "scope_version"),
+    )
+
+    scope_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_scope_rules_mission_id_missions"),
+        nullable=False,
+    )
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    target_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    value: Mapped[str] = mapped_column(String(512), nullable=False)
+    ports: Mapped[list[int] | None] = mapped_column(JSONB, nullable=True)
+    time_window: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    rate_limit: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scope_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

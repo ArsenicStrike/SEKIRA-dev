@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from sekira.modules.mission.adapters.models import MissionRow, ObjectiveRow, ScopeRuleRow
 from sekira.modules.mission.domain import MissionState, ScopeValidator
 from sekira.platform.contracts.errors import (
     NotFoundError,
@@ -21,6 +20,7 @@ from sekira.platform.contracts.errors import (
 )
 from sekira.platform.observability.request_id import current_request_id
 from sekira.platform.persistence import events, last_seq
+from sekira.platform.persistence.mission_models import MissionRow, ObjectiveRow, ScopeRuleRow
 from sekira.platform.persistence.ulid import new_id
 
 
