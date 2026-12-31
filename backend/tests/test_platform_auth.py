@@ -18,6 +18,7 @@ def client(settings: Settings) -> TestClient:
 
 # --- config additions ------------------------------------------------------
 
+
 def test_settings_expose_leader_credentials_and_reauth_ttl(settings: Settings) -> None:
     assert hasattr(settings, "leader_username")
     assert hasattr(settings, "leader_password")
@@ -26,6 +27,7 @@ def test_settings_expose_leader_credentials_and_reauth_ttl(settings: Settings) -
 
 
 # --- error envelope ----------------------------------------------------------
+
 
 def test_unauthenticated_request_returns_error_envelope(client: TestClient) -> None:
     response = client.get("/api/v1/missions")
@@ -47,6 +49,7 @@ def test_unknown_route_returns_not_found_or_unauth_envelope(client: TestClient) 
 
 
 # --- Leader session endpoints ----------------------------------------------
+
 
 def test_login_sets_http_only_session_and_csrf_cookies(client: TestClient) -> None:
     response = client.post("/auth/session", json={"password": "correct-password"})
@@ -88,6 +91,7 @@ def test_get_session_returns_leader_id_when_authenticated(client: TestClient) ->
 
 # --- CSRF --------------------------------------------------------------------
 
+
 def test_cookie_mutation_without_csrf_token_rejected(client: TestClient) -> None:
     client.post("/auth/session", json={"password": "correct-password"})
     # cookie-authenticated POST without X-CSRF-Token header → 403 FORBIDDEN
@@ -123,6 +127,7 @@ def test_cookie_mutation_with_csrf_token_passes_csrf_check(client: TestClient) -
 
 
 # --- re-auth step-up ---------------------------------------------------------
+
 
 def test_reauth_issues_single_use_token_with_short_ttl(client: TestClient) -> None:
     client.post("/auth/session", json={"password": "correct-password"})
@@ -162,6 +167,7 @@ def test_reauth_with_wrong_password(client: TestClient) -> None:
 
 
 # helpers --------------------------------------------------------------------
+
 
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
