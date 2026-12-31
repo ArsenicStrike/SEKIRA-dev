@@ -15,6 +15,16 @@ designed to assist security researchers and red teams in conducting authorized a
 
 - [Dokumentasi arsitektur dan desain](docs/README.md) — ringkasan sistem, dokumen desain, dan ADR.
 
+## Berpartisipasi
+
+- [Panduan kontribusi](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Etika penggunaan dan pengembangan](ETHICS.md)
+- [Kebijakan keamanan](SECURITY.md) — laporkan kerentanan secara privat.
+- [Dukungan](SUPPORT.md)
+- [Tata kelola proyek](GOVERNANCE.md)
+- [Template ADR](.github/adr-template.md)
+
 ## License
 
 SEKIRA is licensed under the **Apache License 2.0

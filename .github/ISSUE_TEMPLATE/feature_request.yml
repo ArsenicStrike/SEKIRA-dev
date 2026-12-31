@@ -1,0 +1,67 @@
+name: Usulan fitur atau perbaikan
+description: Usulkan fitur baru, perubahan desain, atau peningkatan dokumentasi/tooling.
+title: "[Fitur]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Untuk perubahan arsitektur atau kontrak yang signifikan, jelaskan
+        konteks dan dampaknya. Jangan memasukkan data target nyata atau secret.
+
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah atau kebutuhan
+      description: Apa yang ingin diselesaikan? Siapa yang terdampak?
+    validations:
+      required: true
+
+  - type: textarea
+    id: usulan
+    attributes:
+      label: Usulan solusi
+      description: Jelaskan perilaku atau perubahan yang diusulkan.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Alternatif yang dipertimbangkan
+      description: Opsi lain dan alasan tidak dipilih.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Backend
+        - Frontend
+        - Kontrak bersama
+        - Arsitektur/ADR
+        - Keamanan/scope/verifier
+        - Deployment/operasi
+        - Dokumentasi
+        - Lainnya
+    validations:
+      required: true
+
+  - type: textarea
+    id: dampak
+    attributes:
+      label: Dampak keamanan, privasi, dan kompatibilitas
+      description: Apakah usulan memengaruhi scope, approval, sandbox, kill switch, audit, kontrak/event, atau migrasi data?
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah membaca ETHICS.md dan tidak mengusulkan fitur yang melanggar batas etika/otorisasi.
+          required: true
+        - label: Saya tidak menyertakan secret, token, atau data sensitif dalam usulan ini.
+          required: true

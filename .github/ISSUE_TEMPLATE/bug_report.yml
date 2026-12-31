@@ -1,0 +1,83 @@
+name: Laporan bug
+description: Laporkan bug non-keamanan pada kode, tooling, atau dokumentasi.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih telah melaporkan bug. Jangan membuka issue publik untuk
+        kerentanan keamanan; gunakan GitHub Security Advisories sesuai
+        `SECURITY.md`. Redaksi semua secret, token, dan data sensitif.
+
+  - type: textarea
+    id: ringkasan
+    attributes:
+      label: Ringkasan masalah
+      description: Apa yang terjadi dan mengapa itu bermasalah?
+      placeholder: Jelaskan bug secara singkat dan jelas.
+    validations:
+      required: true
+
+  - type: textarea
+    id: langkah
+    attributes:
+      label: Langkah reproduksi
+      description: Langkah minimal untuk mereproduksi masalah.
+      placeholder: |
+        1. Jalankan ...
+        2. Buka ...
+        3. Lihat ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: hasil
+    attributes:
+      label: Hasil yang diharapkan vs aktual
+      description: Sertakan pesan error yang sudah diredaksi bila ada.
+    validations:
+      required: true
+
+  - type: input
+    id: versi
+    attributes:
+      label: Versi atau commit
+      placeholder: 0.1.0 atau sha commit
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area terdampak
+      options:
+        - Backend
+        - Frontend
+        - Kontrak bersama
+        - Migration/database
+        - Deployment/Compose
+        - CI/quality gate
+        - Dokumentasi
+        - Lainnya
+    validations:
+      required: true
+
+  - type: textarea
+    id: lingkungan
+    attributes:
+      label: Lingkungan
+      description: OS, Python/uv, Node/pnpm, Docker, dan komponen lain yang relevan.
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue duplikat sebelum membuka laporan ini.
+          required: true
+        - label: Saya tidak melaporkan kerentanan keamanan melalui issue publik.
+          required: true
+        - label: Saya sudah meredaksi secret, token, dan data sensitif dari laporan.
+          required: true
