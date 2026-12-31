@@ -123,7 +123,7 @@ berdasarkan `audit_id` (duplikat diabaikan), lalu menulis event
 | Eksploitasi dengan efek state besar/destruktif | Termasuk perubahan konfigurasi target |
 | Credential dumping, persistence, lateral ke segmen sensitif | |
 | Collection, exfiltration, impact | Hanya jika objective eksplisit + RoE |
-| Tool baru / session interaktif mode bebas | `trusted-session` hanya dengan izin + re-auth Leader; verifier per input tetap aktif |
+| Tool baru / session interaktif mode bebas | `trusted-session` hanya via REST `POST /sessions/{sid}/trusted-session` dengan izin + `re_auth_token` Leader; verifier per input tetap aktif |
 | Perluasan scope | Lewat usulan + persetujuan; versi baru |
 
 Aturan approval: request memuat action, target in-scope, expected effect,
@@ -181,8 +181,9 @@ flowchart LR
 - Shell adalah **PTY/tmux dalam sandbox**, bukan shell host. Sliver/nc/REPL
   tetap di dalam sandbox dengan egress allowlist.
 - Setiap input session diverifikasi/dicatat sebagai action; satu penulis per
-  session; `trusted-session` hanya dengan izin + re-auth Leader dan tetap
-  memverifikasi V0–V2 tiap input (V3 bila perlu, V4 bila klaim efek).
+  session; `trusted-session` hanya dengan izin + re-auth Leader via
+  `POST /sessions/{sid}/trusted-session` dan tetap memverifikasi V0–V2 tiap
+  input (V3 bila perlu, V4 bila klaim efek).
 - Grep berjalan dengan batas waktu/ukuran; regex tidak dieksekusi sebagai kode;
   konten artefak tidak pernah dijalankan.
 - Paralelisme hanya untuk sub-tugas independen read-only/low-impact; aksi
