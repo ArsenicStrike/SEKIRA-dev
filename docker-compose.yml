@@ -17,7 +17,7 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:17.2-alpine
+    image: postgres:17.12-alpine
     environment:
       POSTGRES_DB: sekira
       POSTGRES_USER: sekira
