@@ -1,0 +1,6 @@
+{
+  "leader_id": "leader_1",
+  "token": "sekira_session_payload.signature",
+  "csrf_token": "csrf-example",
+  "expires_at": "2026-01-01T18:00:00Z"
+}

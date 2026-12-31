@@ -112,7 +112,10 @@ bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
 | `POST` | `/sessions/{sid}/trusted-session` | Aktifkan mode `trusted-session` (Leader, `re_auth_token` sekali pakai + izin RoE; tetap verifikasi V0–V2 tiap input; dicabut saat scope berubah) |
 | `GET` | `/missions/{id}/events` | Event log (seq/cursor, filter tipe) |
 | `GET` | `/missions/{id}/logs` | Log eksekusi terstruktur (redacted) |
-| `POST` | `/auth/reauth` | Step-up re-auth Leader; menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS |
+| `POST` | `/auth/session` | Login Leader (dev/test: kredensial konfigurasi); set cookie `sekira_session` HttpOnly/Secure + cookie `sekira_csrf`, mengembalikan `AuthSessionResponse` termasuk token bearer untuk otomasi |
+| `GET` | `/auth/session` | Info sesi Leader aktif (tanpa token) |
+| `DELETE` | `/auth/session` | Logout Leader; mencabut sesi + menghapus cookie |
+| `POST` | `/auth/reauth` | Step-up re-auth Leader (verifikasi password); menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS |
 | `GET` | `/health` | Liveness/readiness komponen |
 | `GET` | `/config` | Versi, model terdaftar, fallback, tool catalog + allowlist, ATT&CK version (tanpa secret) |
 
@@ -272,6 +275,7 @@ membawa delta proyeksi sesuai kontrak payload di
 | 409 | `STATE_CONFLICT`, `APPROVAL_REQUIRED`, `APPROVAL_EXPIRED`, `APPROVAL_INVALIDATED`, `SESSION_BUSY` | Transisi tidak sah / approval kedaluwarsa atau berubah / session ditulis pihak lain |
 | 422 | `POLICY_REJECTED` | Verifier menolak (precondition/policy) |
 | 429 | `RATE_LIMITED`, `BUDGET_EXCEEDED` | Batas tercapai |
+| 500 | `INTERNAL_ERROR` | Kesalahan tak terduga; tetap memakai error envelope |
 | 503 | `DEPENDENCY_UNAVAILABLE` | Verifier/DB/sandbox tidak siap → fail-closed |
 
 ## 6. Keamanan API

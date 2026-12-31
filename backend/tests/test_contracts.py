@@ -43,6 +43,10 @@ def test_schema_is_valid_and_loadable() -> None:
         ("MissionCreatedPayload", "event-mission-created.json"),
         ("MissionStatusChangedPayload", "event-mission-status-changed.json"),
         ("KillSwitchActivatedPayload", "event-kill-switch.json"),
+        ("AuthSessionRequest", "auth-session-request.json"),
+        ("AuthSessionResponse", "auth-session-response.json"),
+        ("ReauthRequest", "reauth-request.json"),
+        ("ReauthResponse", "reauth-response.json"),
     ],
 )
 def test_examples_validate(definition: str, filename: str) -> None:
