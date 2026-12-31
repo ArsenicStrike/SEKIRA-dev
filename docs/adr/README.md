@@ -15,6 +15,7 @@ Keputusan baru tidak menghapus ADR lama; ADR baru dapat menggantikannya.
 | [0007](0007-bounded-parallelism.md) | Paralelisme terbatas dengan inti sequential, anti-duplikat | Accepted |
 | [0008](0008-interactive-pty-bounded-output.md) | Shell interaktif PTY/tmux + output terbatas spill/grep | Accepted |
 | [0009](0009-transparent-structured-entities.md) | Objek terstruktur & lineage penuh untuk semua data | Accepted |
+| [0010](0010-stack-implementasi.md) | Stack implementasi dan kontrak bersama | Accepted |
 
 ## Menulis ADR Baru
 

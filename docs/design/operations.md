@@ -178,10 +178,13 @@ cleanup manual di audit; jangan hapus bukti/log.
 
 ## 7. Toolchain dan Keselamatan Operasional
 
-Toolchain target: Python dengan `uv`, `ruff`, `pytest`; frontend TypeScript
-dengan package script typecheck/test/build; stack lokal via Docker Compose.
-Pada v0.1 sebagian file deployment masih placeholder; kontrak toolchain di atas
-adalah target, bukan jaminan isi repo.
+Toolchain target: Python 3.12 dengan `uv`, `ruff`, `pytest`; frontend
+TypeScript dengan `pnpm` dan package script typecheck/lint/test/build; stack
+lokal via Docker Compose (`Dockerfile`, `docker-compose.yml`, `deploy/`).
+Keputusan framework dan library dicatat di
+[ADR 0010](../adr/0010-stack-implementasi.md). Fondasi ini masih berupa
+scaffold; implementasi fitur domain ditambahkan bertahap di atas kontrak
+bersamanya.
 
 - Jangan menjalankan SEKIRA dengan kredensial/jaringan produksi tanpa isolasi
   yang disetujui.

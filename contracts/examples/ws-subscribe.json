@@ -1,0 +1,6 @@
+{
+  "type": "subscribe",
+  "request_id": "req_125",
+  "types": ["mission.status_changed", "execution.output"],
+  "since_seq": 149
+}

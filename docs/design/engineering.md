@@ -30,7 +30,7 @@ menyediakan platform bersama.
 ```mermaid
 flowchart TB
     subgraph REPO["SEKIRA monorepo"]
-        subgraph BE["backend/ — Python modular monolith"]
+        subgraph BE["backend/sekira/ — Python modular monolith"]
             APP["app/ — composition root, entrypoints<br/>api, ws, mission worker, execution worker, cli"]
             subgraph MOD["modules/ — vertical slices"]
                 MISSION["mission/"]
@@ -57,23 +57,24 @@ flowchart TB
             end
         end
         subgraph FE["frontend/ — TypeScript"]
-            UIAPP["app/ routes"]
-            FEAT["features/<br/>mission, graph, terminal,<br/>findings, approvals, explorer,<br/>reports, operations"]
-            SHARED["shared/ (api client, ws, ui kit)"]
+            UIAPP["src/app/ routes"]
+            FEAT["src/features/<br/>mission, graph, terminal,<br/>findings, approvals, explorer,<br/>reports, operations"]
+            SHARED["src/shared/ (api client, ws, ui kit)"]
         end
+        CONT["contracts/ (JSON Schema + contoh)"]
         MIG["migrations/ (skema PostgreSQL berversi)"]
         DOCS["docs/"]
-        TESTS["tests/ (unit, contract, integration, simulation, e2e)"]
-        DEPLOY["deploy/ (Dockerfile, compose, config)"]
+        TESTS["backend/tests/ + frontend/src/**/*.test.tsx<br/>(unit, contract, integration, simulation, e2e)"]
+        DEPLOY["Dockerfile, docker-compose.yml, deploy/"]
     end
 ```
 
 **Aturan struktur:**
 
-- `backend/modules/<modul>/` minimal berisi `domain/`, `application/`,
+- `backend/sekira/modules/<modul>/` minimal berisi `domain/`, `application/`,
   `adapters/`, dan `__init__.py` yang mengekspor port publik saja.
-- `backend/platform/` tidak boleh mengimpor `modules/`; `backend/app/` merakit
-  implementasi konkret (composition root).
+- `backend/sekira/platform/` tidak boleh mengimpor `modules/`;
+  `backend/sekira/app/` merakit implementasi konkret (composition root).
 - `contracts/` adalah skema bersama (tipe Python + JSON Schema); frontend
   mengimpor skema yang sama atau tipe hasil generate.
 - Modul tidak saling mengimpor adapter; akses data modul lain lewat port query

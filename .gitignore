@@ -1,0 +1,30 @@
+# Environment and local data
+.env
+.env.*
+!.env.example
+.data/
+tmp/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+.vite/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/

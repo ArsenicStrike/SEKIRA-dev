@@ -1,0 +1,13 @@
+{
+  "verification_id": "vd_1",
+  "phase": "pre",
+  "action_id": "act_1",
+  "attempt_id": null,
+  "layer": "V2",
+  "verdict": "PASS",
+  "code": "PRECONDITION_OK",
+  "message": "Precondition terpenuhi",
+  "state_version": 42,
+  "retryable": false,
+  "evidence_refs": []
+}

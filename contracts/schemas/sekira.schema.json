@@ -1,0 +1,1102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sekira.local/contracts/sekira.schema.json",
+  "title": "SekiraContracts",
+  "description": "Canonical shared contracts derived from docs/design/data.md and docs/design/api.md.",
+  "type": "object",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 3,
+      "pattern": "^[a-z][a-z0-9]*_[A-Za-z0-9_.-]+$"
+    },
+    "Hash": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "Sensitivity": {
+      "type": "string",
+      "enum": ["internal", "restricted", "secret-redacted"]
+    },
+    "MissionStatus": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "SCOPED",
+        "RUNNING",
+        "WAITING_APPROVAL",
+        "PAUSED",
+        "STUCK",
+        "ABORTING",
+        "COMPLETED",
+        "FAILED",
+        "ABORTED"
+      ]
+    },
+    "ObjectiveStatus": {
+      "type": "string",
+      "enum": ["ACTIVE", "BLOCKED", "DONE", "ABANDONED"]
+    },
+    "PlanStatus": {
+      "type": "string",
+      "enum": ["active", "superseded", "discarded"]
+    },
+    "IntentStatus": {
+      "type": "string",
+      "enum": ["proposed", "active", "achieved", "failed", "abandoned"]
+    },
+    "ActionKind": {
+      "type": "string",
+      "enum": ["tool", "control", "query"]
+    },
+    "ActionStatus": {
+      "type": "string",
+      "enum": ["proposed", "accepted", "rejected", "dispatched", "completed", "cancelled"]
+    },
+    "SubtaskStatus": {
+      "type": "string",
+      "enum": ["pending", "running", "done", "failed", "timeout", "cancelled"]
+    },
+    "TurnStatus": {
+      "type": "string",
+      "enum": ["running", "completed", "failed", "cancelled"]
+    },
+    "AttemptStatus": {
+      "type": "string",
+      "enum": ["RUNNING", "COMPLETED", "FAILED", "TIMEOUT", "CANCELLED", "UNKNOWN"]
+    },
+    "SessionStatus": {
+      "type": "string",
+      "enum": ["ALIVE", "SUSPENDED", "LOST", "REVOKED", "CLOSED"]
+    },
+    "SandboxStatus": {
+      "type": "string",
+      "enum": ["REQUESTED", "PROVISIONING", "READY", "RUNNING", "FAILED", "DESTROYED"]
+    },
+    "VerifierLayer": {
+      "type": "string",
+      "enum": ["V0", "V1", "V2", "V3", "V4"]
+    },
+    "VerdictPre": {
+      "type": "string",
+      "enum": ["PASS", "REJECT", "REQUIRE_APPROVAL"]
+    },
+    "VerdictPost": {
+      "type": "string",
+      "enum": ["PASS", "UNKNOWN", "REJECT"]
+    },
+    "ApprovalStatus": {
+      "type": "string",
+      "enum": ["PENDING", "DECIDED", "EXPIRED", "INVALIDATED"]
+    },
+    "ApprovalDecision": {
+      "type": "string",
+      "enum": ["approve", "deny"]
+    },
+    "ScopeProposalStatus": {
+      "type": "string",
+      "enum": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"]
+    },
+    "ObservationStatus": {
+      "type": "string",
+      "enum": ["INLINE", "SPILLED", "UNPARSED"]
+    },
+    "FactStatus": {
+      "type": "string",
+      "enum": ["observed", "verified", "disproven", "stale"]
+    },
+    "GraphStatus": {
+      "type": "string",
+      "enum": ["hypothesized", "observed", "verified", "disproven", "stale"]
+    },
+    "HypothesisStatus": {
+      "type": "string",
+      "enum": ["proposed", "tested", "confirmed", "refuted"]
+    },
+    "FindingStatus": {
+      "type": "string",
+      "enum": ["CANDIDATE", "VERIFIED"]
+    },
+    "Actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "leader",
+            "system",
+            "controller",
+            "planner",
+            "verifier",
+            "broker",
+            "evaluator",
+            "reporter",
+            "memory",
+            "benchmark-runner"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "request_id", "retryable"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "VALIDATION_ERROR",
+            "UNAUTHENTICATED",
+            "FORBIDDEN",
+            "SCOPE_VIOLATION",
+            "STEP_UP_REQUIRED",
+            "NOT_FOUND",
+            "STATE_CONFLICT",
+            "APPROVAL_REQUIRED",
+            "APPROVAL_EXPIRED",
+            "APPROVAL_INVALIDATED",
+            "SESSION_BUSY",
+            "POLICY_REJECTED",
+            "RATE_LIMITED",
+            "BUDGET_EXCEEDED",
+            "DEPENDENCY_UNAVAILABLE"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "details": {
+          "type": "object"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "retryable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ErrorEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "$ref": "#/$defs/Error"
+        }
+      }
+    },
+    "Source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor", "subsystem"],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "subsystem": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "Links": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/Id"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "ObjectEnvelope": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "schema_version",
+        "mission_id",
+        "state_version",
+        "status",
+        "created_at",
+        "updated_at",
+        "source",
+        "sensitivity"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "links": {
+          "$ref": "#/$defs/Links"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sensitivity": {
+          "$ref": "#/$defs/Sensitivity"
+        }
+      }
+    },
+    "EventType": {
+      "type": "string",
+      "enum": [
+        "mission.created",
+        "mission.status_changed",
+        "scope.changed",
+        "scope.proposal.created",
+        "scope.proposal.decided",
+        "scope.proposal.expired",
+        "objective.updated",
+        "plan.versioned",
+        "intent.updated",
+        "hypothesis.updated",
+        "guidance.recorded",
+        "turn.started",
+        "turn.finished",
+        "budget.updated",
+        "action.proposed",
+        "action.status_changed",
+        "verification.completed",
+        "approval.requested",
+        "approval.decided",
+        "approval.expired",
+        "approval.invalidated",
+        "approval.consumed",
+        "subtask.forked",
+        "subtask.joined",
+        "lock.acquired",
+        "lock.released",
+        "lease.acquired",
+        "lease.released",
+        "lease.expired",
+        "sandbox.status_changed",
+        "execution.dispatched",
+        "execution.output",
+        "execution.completed",
+        "attempt.status_changed",
+        "state.reconciled",
+        "session.created",
+        "session.status_changed",
+        "session.input",
+        "session.closed",
+        "observation.spilled",
+        "evidence.recorded",
+        "fact.recorded",
+        "asset.updated",
+        "relation.updated",
+        "technique_instance.recorded",
+        "reward.evaluated",
+        "finding.updated",
+        "report.versioned",
+        "reflection.created",
+        "checkpoint.created",
+        "kill_switch.activated"
+      ]
+    },
+    "EventFields": {
+      "type": "object",
+      "required": [
+        "event_id",
+        "mission_id",
+        "seq",
+        "type",
+        "version",
+        "occurred_at",
+        "actor",
+        "causation_id",
+        "correlation_id",
+        "state_version",
+        "payload",
+        "prev_event_hash",
+        "event_hash"
+      ],
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "$ref": "#/$defs/EventType"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "occurred_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "causation_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "correlation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payload": {
+          "type": "object"
+        },
+        "prev_event_hash": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "event_hash": {
+          "$ref": "#/$defs/Hash"
+        }
+      }
+    },
+    "EventEnvelope": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventFields"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "WsEventMessage": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/EventFields"
+        },
+        {
+          "type": "object",
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "event"
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "WsHelloMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "last_seq_available", "state_version", "stream_epoch"],
+      "properties": {
+        "kind": {
+          "const": "hello"
+        },
+        "last_seq_available": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stream_epoch": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "WsErrorMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "request_id", "error"],
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "error": {
+          "$ref": "#/$defs/Error"
+        }
+      }
+    },
+    "WsServerMessage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WsEventMessage"
+        },
+        {
+          "$ref": "#/$defs/WsHelloMessage"
+        },
+        {
+          "$ref": "#/$defs/WsErrorMessage"
+        }
+      ]
+    },
+    "SubscribeCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request_id"],
+      "properties": {
+        "type": {
+          "const": "subscribe"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventType"
+          },
+          "uniqueItems": true
+        },
+        "since_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SessionInputCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request_id", "session_id", "input_id", "data"],
+      "properties": {
+        "type": {
+          "const": "session.input"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "input_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "data": {
+          "type": "string"
+        }
+      }
+    },
+    "SessionInterruptCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request_id", "session_id", "signal"],
+      "properties": {
+        "type": {
+          "const": "session.interrupt"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "signal": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ApprovalDecisionCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request_id", "approval_id", "decision", "reason"],
+      "properties": {
+        "type": {
+          "const": "approval.decision"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approval_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "re_auth_token": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "PingCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "request_id"],
+      "properties": {
+        "type": {
+          "const": "ping"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "WsClientCommand": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SubscribeCommand"
+        },
+        {
+          "$ref": "#/$defs/SessionInputCommand"
+        },
+        {
+          "$ref": "#/$defs/SessionInterruptCommand"
+        },
+        {
+          "$ref": "#/$defs/ApprovalDecisionCommand"
+        },
+        {
+          "$ref": "#/$defs/PingCommand"
+        }
+      ]
+    },
+    "GraphNodeDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "graph_status"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "graph_status": {
+          "$ref": "#/$defs/GraphStatus"
+        }
+      }
+    },
+    "GraphEdgeDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "from", "to", "graph_status"],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "$ref": "#/$defs/Id"
+        },
+        "to": {
+          "$ref": "#/$defs/Id"
+        },
+        "graph_status": {
+          "$ref": "#/$defs/GraphStatus"
+        }
+      }
+    },
+    "GraphUpdatedMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "mission_id",
+        "graph_version",
+        "source_seq",
+        "nodes_upsert",
+        "nodes_remove",
+        "edges_upsert",
+        "edges_remove"
+      ],
+      "properties": {
+        "type": {
+          "const": "graph.updated"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "graph_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nodes_upsert": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphNodeDelta"
+          }
+        },
+        "nodes_remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "edges_upsert": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GraphEdgeDelta"
+          }
+        },
+        "edges_remove": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      }
+    },
+    "GraphFrontierResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "state_version",
+        "graph_version",
+        "frontier",
+        "generated_at"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graph_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "frontier": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node_ref", "type", "graph_status", "score", "reason"],
+            "properties": {
+              "node_ref": {
+                "$ref": "#/$defs/Id"
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "graph_status": {
+                "$ref": "#/$defs/GraphStatus"
+              },
+              "score": {
+                "type": "number"
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Action": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "action_id",
+        "kind",
+        "fingerprint",
+        "intent_id",
+        "plan_id",
+        "status"
+      ],
+      "properties": {
+        "action_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "$ref": "#/$defs/ActionKind"
+        },
+        "tool_id": {
+          "type": "string"
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "target_ref": {
+          "type": ["string", "null"]
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "intent_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "plan_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expected_effect": {
+          "type": ["string", "null"]
+        },
+        "risk_class": {
+          "type": "string"
+        },
+        "approval_class": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ActionStatus"
+        }
+      }
+    },
+    "VerdictBase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verification_id",
+        "phase",
+        "action_id",
+        "attempt_id",
+        "layer",
+        "verdict",
+        "code",
+        "message",
+        "state_version",
+        "retryable"
+      ],
+      "properties": {
+        "verification_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["pre", "post"]
+        },
+        "action_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "attempt_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "layer": {
+          "$ref": "#/$defs/VerifierLayer"
+        },
+        "verdict": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "feedback_for_planner": {
+          "type": ["string", "null"]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "latency_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "VerdictPreObject": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/VerdictBase"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "phase": {
+              "const": "pre"
+            },
+            "layer": {
+              "type": "string",
+              "enum": ["V0", "V1", "V2", "V3"]
+            },
+            "verdict": {
+              "$ref": "#/$defs/VerdictPre"
+            }
+          }
+        }
+      ]
+    },
+    "VerdictPostObject": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/VerdictBase"
+        },
+        {
+          "type": "object",
+          "required": ["attempt_id"],
+          "properties": {
+            "phase": {
+              "const": "post"
+            },
+            "layer": {
+              "const": "V4"
+            },
+            "verdict": {
+              "$ref": "#/$defs/VerdictPost"
+            },
+            "attempt_id": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        }
+      ]
+    },
+    "Verdict": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/VerdictPreObject"
+        },
+        {
+          "$ref": "#/$defs/VerdictPostObject"
+        }
+      ]
+    },
+    "RewardComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "grounding"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "r_goal",
+            "r_delta",
+            "r_tech",
+            "r_ground",
+            "r_info",
+            "r_cost",
+            "r_risk",
+            "r_novel"
+          ]
+        },
+        "value": {
+          "type": "number"
+        },
+        "grounding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "evidence",
+                "budget_ledger",
+                "policy",
+                "telemetry",
+                "action_fingerprint"
+              ]
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "state_version": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    },
+    "Reward": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reward_id",
+        "components",
+        "vector",
+        "scalar",
+        "evidence_refs",
+        "state_version",
+        "weights_profile"
+      ],
+      "properties": {
+        "reward_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RewardComponent"
+          }
+        },
+        "vector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "scalar": {
+          "type": "number"
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "weights_profile": {
+          "type": "string",
+          "enum": ["stealth", "coverage", "speed"]
+        }
+      }
+    },
+    "ScopeRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope_id", "kind", "target_type", "value", "scope_version"],
+      "properties": {
+        "scope_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["allow", "deny"]
+        },
+        "target_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "uniqueItems": true
+        },
+        "time_window": {
+          "type": "object"
+        },
+        "rate_limit": {
+          "type": "string"
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

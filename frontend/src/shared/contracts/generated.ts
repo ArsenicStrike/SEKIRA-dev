@@ -1,0 +1,345 @@
+/* AUTO-GENERATED from contracts/schemas/sekira.schema.json. Jangan edit manual; jalankan `pnpm contracts:generate`. */
+
+export type Id = string;
+export type Hash = string;
+export type Sensitivity = 'internal' | 'restricted' | 'secret-redacted';
+export type MissionStatus =
+  | 'DRAFT'
+  | 'SCOPED'
+  | 'RUNNING'
+  | 'WAITING_APPROVAL'
+  | 'PAUSED'
+  | 'STUCK'
+  | 'ABORTING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'ABORTED';
+export type ObjectiveStatus = 'ACTIVE' | 'BLOCKED' | 'DONE' | 'ABANDONED';
+export type PlanStatus = 'active' | 'superseded' | 'discarded';
+export type IntentStatus = 'proposed' | 'active' | 'achieved' | 'failed' | 'abandoned';
+export type ActionKind = 'tool' | 'control' | 'query';
+export type ActionStatus =
+  'proposed' | 'accepted' | 'rejected' | 'dispatched' | 'completed' | 'cancelled';
+export type SubtaskStatus = 'pending' | 'running' | 'done' | 'failed' | 'timeout' | 'cancelled';
+export type TurnStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+export type AttemptStatus =
+  'RUNNING' | 'COMPLETED' | 'FAILED' | 'TIMEOUT' | 'CANCELLED' | 'UNKNOWN';
+export type SessionStatus = 'ALIVE' | 'SUSPENDED' | 'LOST' | 'REVOKED' | 'CLOSED';
+export type SandboxStatus =
+  'REQUESTED' | 'PROVISIONING' | 'READY' | 'RUNNING' | 'FAILED' | 'DESTROYED';
+export type VerifierLayer = 'V0' | 'V1' | 'V2' | 'V3' | 'V4';
+export type VerdictPre = 'PASS' | 'REJECT' | 'REQUIRE_APPROVAL';
+export type VerdictPost = 'PASS' | 'UNKNOWN' | 'REJECT';
+export type ApprovalStatus = 'PENDING' | 'DECIDED' | 'EXPIRED' | 'INVALIDATED';
+export type ApprovalDecision = 'approve' | 'deny';
+export type ScopeProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
+export type ObservationStatus = 'INLINE' | 'SPILLED' | 'UNPARSED';
+export type FactStatus = 'observed' | 'verified' | 'disproven' | 'stale';
+export type GraphStatus = 'hypothesized' | 'observed' | 'verified' | 'disproven' | 'stale';
+export type HypothesisStatus = 'proposed' | 'tested' | 'confirmed' | 'refuted';
+export type FindingStatus = 'CANDIDATE' | 'VERIFIED';
+export type EventType =
+  | 'mission.created'
+  | 'mission.status_changed'
+  | 'scope.changed'
+  | 'scope.proposal.created'
+  | 'scope.proposal.decided'
+  | 'scope.proposal.expired'
+  | 'objective.updated'
+  | 'plan.versioned'
+  | 'intent.updated'
+  | 'hypothesis.updated'
+  | 'guidance.recorded'
+  | 'turn.started'
+  | 'turn.finished'
+  | 'budget.updated'
+  | 'action.proposed'
+  | 'action.status_changed'
+  | 'verification.completed'
+  | 'approval.requested'
+  | 'approval.decided'
+  | 'approval.expired'
+  | 'approval.invalidated'
+  | 'approval.consumed'
+  | 'subtask.forked'
+  | 'subtask.joined'
+  | 'lock.acquired'
+  | 'lock.released'
+  | 'lease.acquired'
+  | 'lease.released'
+  | 'lease.expired'
+  | 'sandbox.status_changed'
+  | 'execution.dispatched'
+  | 'execution.output'
+  | 'execution.completed'
+  | 'attempt.status_changed'
+  | 'state.reconciled'
+  | 'session.created'
+  | 'session.status_changed'
+  | 'session.input'
+  | 'session.closed'
+  | 'observation.spilled'
+  | 'evidence.recorded'
+  | 'fact.recorded'
+  | 'asset.updated'
+  | 'relation.updated'
+  | 'technique_instance.recorded'
+  | 'reward.evaluated'
+  | 'finding.updated'
+  | 'report.versioned'
+  | 'reflection.created'
+  | 'checkpoint.created'
+  | 'kill_switch.activated';
+export type EventEnvelope = EventFields;
+export type WsEventMessage = EventFields & {
+  kind: 'event';
+};
+export type WsServerMessage = WsEventMessage | WsHelloMessage | WsErrorMessage;
+export type WsClientCommand =
+  | SubscribeCommand
+  | SessionInputCommand
+  | SessionInterruptCommand
+  | ApprovalDecisionCommand
+  | PingCommand;
+export type VerdictPreObject = VerdictBase & {
+  phase?: 'pre';
+  layer?: 'V0' | 'V1' | 'V2' | 'V3';
+  verdict?: VerdictPre;
+};
+export type VerdictPostObject = VerdictBase & {
+  phase?: 'post';
+  layer?: 'V4';
+  verdict?: VerdictPost;
+  attempt_id: Id;
+};
+export type Verdict = VerdictPreObject | VerdictPostObject;
+
+/**
+ * Canonical shared contracts derived from docs/design/data.md and docs/design/api.md.
+ */
+export interface SekiraContracts {
+  [k: string]: unknown;
+}
+export interface Actor {
+  kind:
+    | 'leader'
+    | 'system'
+    | 'controller'
+    | 'planner'
+    | 'verifier'
+    | 'broker'
+    | 'evaluator'
+    | 'reporter'
+    | 'memory'
+    | 'benchmark-runner';
+  id: string;
+}
+export interface Error {
+  code:
+    | 'VALIDATION_ERROR'
+    | 'UNAUTHENTICATED'
+    | 'FORBIDDEN'
+    | 'SCOPE_VIOLATION'
+    | 'STEP_UP_REQUIRED'
+    | 'NOT_FOUND'
+    | 'STATE_CONFLICT'
+    | 'APPROVAL_REQUIRED'
+    | 'APPROVAL_EXPIRED'
+    | 'APPROVAL_INVALIDATED'
+    | 'SESSION_BUSY'
+    | 'POLICY_REJECTED'
+    | 'RATE_LIMITED'
+    | 'BUDGET_EXCEEDED'
+    | 'DEPENDENCY_UNAVAILABLE';
+  message: string;
+  details?: {
+    [k: string]: unknown;
+  };
+  request_id: string;
+  retryable: boolean;
+}
+export interface ErrorEnvelope {
+  error: Error;
+}
+export interface Source {
+  event_id?: Id;
+  actor: Actor;
+  subsystem: string;
+}
+export interface Links {
+  [k: string]: Id | Id[] | null;
+}
+export interface ObjectEnvelope {
+  id: Id;
+  type: string;
+  schema_version: number;
+  mission_id: Id;
+  state_version: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  source: Source;
+  links?: Links;
+  labels?: {
+    [k: string]: string;
+  };
+  sensitivity: Sensitivity;
+}
+export interface EventFields {
+  event_id: Id;
+  mission_id: Id;
+  seq: number;
+  type: EventType;
+  version: number;
+  occurred_at: string;
+  actor: Actor;
+  causation_id: Id | null;
+  correlation_id: string;
+  state_version: number;
+  payload: {
+    [k: string]: unknown;
+  };
+  prev_event_hash: Hash | null;
+  event_hash: Hash;
+}
+export interface WsHelloMessage {
+  kind: 'hello';
+  last_seq_available: number;
+  state_version: number;
+  stream_epoch: string;
+}
+export interface WsErrorMessage {
+  kind: 'error';
+  request_id: string;
+  error: Error;
+}
+export interface SubscribeCommand {
+  type: 'subscribe';
+  request_id: string;
+  types?: EventType[];
+  since_seq?: number;
+}
+export interface SessionInputCommand {
+  type: 'session.input';
+  request_id: string;
+  session_id: Id;
+  input_id: Id;
+  data: string;
+}
+export interface SessionInterruptCommand {
+  type: 'session.interrupt';
+  request_id: string;
+  session_id: Id;
+  signal: string;
+}
+export interface ApprovalDecisionCommand {
+  type: 'approval.decision';
+  request_id: string;
+  approval_id: Id;
+  decision: ApprovalDecision;
+  reason: string;
+  re_auth_token?: string;
+}
+export interface PingCommand {
+  type: 'ping';
+  request_id: string;
+}
+export interface GraphNodeDelta {
+  id: Id;
+  type: string;
+  graph_status: GraphStatus;
+}
+export interface GraphEdgeDelta {
+  id: Id;
+  type: string;
+  from: Id;
+  to: Id;
+  graph_status: GraphStatus;
+}
+export interface GraphUpdatedMessage {
+  type: 'graph.updated';
+  mission_id: Id;
+  graph_version: number;
+  source_seq: number;
+  nodes_upsert: GraphNodeDelta[];
+  nodes_remove: Id[];
+  edges_upsert: GraphEdgeDelta[];
+  edges_remove: Id[];
+}
+export interface GraphFrontierResponse {
+  mission_id: Id;
+  state_version: number;
+  graph_version: number;
+  frontier: {
+    node_ref: Id;
+    type: string;
+    graph_status: GraphStatus;
+    score: number;
+    reason: string;
+  }[];
+  generated_at: string;
+}
+export interface Action {
+  action_id: Id;
+  kind: ActionKind;
+  tool_id?: string;
+  parameters?: {
+    [k: string]: unknown;
+  };
+  target_ref?: string | null;
+  fingerprint: string;
+  intent_id: Id;
+  plan_id: Id;
+  expected_effect?: string | null;
+  risk_class?: string;
+  approval_class?: string;
+  status: ActionStatus;
+  [k: string]: unknown;
+}
+export interface VerdictBase {
+  verification_id: Id;
+  phase: 'pre' | 'post';
+  action_id: Id;
+  attempt_id: Id | null;
+  layer: VerifierLayer;
+  verdict: string;
+  code: string;
+  message: string;
+  state_version: number;
+  retryable: boolean;
+  feedback_for_planner?: string | null;
+  evidence_refs?: Id[];
+  latency_ms?: number;
+}
+export interface RewardComponent {
+  name: 'r_goal' | 'r_delta' | 'r_tech' | 'r_ground' | 'r_info' | 'r_cost' | 'r_risk' | 'r_novel';
+  value: number;
+  grounding: {
+    type: 'evidence' | 'budget_ledger' | 'policy' | 'telemetry' | 'action_fingerprint';
+    refs?: Id[];
+    state_version?: number;
+  };
+}
+export interface Reward {
+  reward_id: Id;
+  components: RewardComponent[];
+  vector: {
+    [k: string]: number;
+  };
+  scalar: number;
+  evidence_refs: Id[];
+  state_version: number;
+  weights_profile: 'stealth' | 'coverage' | 'speed';
+}
+export interface ScopeRule {
+  scope_id: Id;
+  kind: 'allow' | 'deny';
+  target_type: string;
+  value: string;
+  ports?: number[];
+  time_window?: {
+    [k: string]: unknown;
+  };
+  rate_limit?: string;
+  scope_version: number;
+}

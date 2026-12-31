@@ -1,0 +1,14 @@
+{
+  "verification_id": "vd_2",
+  "phase": "post",
+  "action_id": "act_1",
+  "attempt_id": "att_1",
+  "layer": "V4",
+  "verdict": "UNKNOWN",
+  "code": "EFFECT_UNOBSERVABLE",
+  "message": "Efek belum dapat diverifikasi; reward efek 0 dan rekonsiliasi",
+  "state_version": 42,
+  "retryable": true,
+  "feedback_for_planner": "Jalankan probe non-destruktif untuk klarifikasi",
+  "evidence_refs": []
+}

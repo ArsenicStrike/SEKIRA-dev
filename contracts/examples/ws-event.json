@@ -1,0 +1,23 @@
+{
+  "kind": "event",
+  "event_id": "evt_01J00000000000000000000001",
+  "mission_id": "mis_1",
+  "seq": 150,
+  "type": "mission.status_changed",
+  "version": 1,
+  "occurred_at": "2026-01-01T10:00:06.000Z",
+  "actor": {
+    "kind": "leader",
+    "id": "leader_1"
+  },
+  "causation_id": "req_124",
+  "correlation_id": "mis_1",
+  "state_version": 150,
+  "payload": {
+    "from": "RUNNING",
+    "to": "PAUSED",
+    "reason": "Leader pause"
+  },
+  "prev_event_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "event_hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+}

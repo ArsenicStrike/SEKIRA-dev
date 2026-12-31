@@ -1,0 +1,15 @@
+{
+  "mission_id": "mis_1",
+  "state_version": 42,
+  "graph_version": 12,
+  "frontier": [
+    {
+      "node_ref": "ast_2",
+      "type": "Service",
+      "graph_status": "observed",
+      "score": 0.82,
+      "reason": "kandidat eksploit terkait objective"
+    }
+  ],
+  "generated_at": "2026-01-01T10:00:00Z"
+}

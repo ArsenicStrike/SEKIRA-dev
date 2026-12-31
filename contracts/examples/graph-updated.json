@@ -1,0 +1,24 @@
+{
+  "type": "graph.updated",
+  "mission_id": "mis_1",
+  "graph_version": 12,
+  "source_seq": 149,
+  "nodes_upsert": [
+    {
+      "id": "ast_1",
+      "type": "Host",
+      "graph_status": "verified"
+    }
+  ],
+  "nodes_remove": [],
+  "edges_upsert": [
+    {
+      "id": "rel_1",
+      "type": "HAS_SERVICE",
+      "from": "ast_1",
+      "to": "ast_2",
+      "graph_status": "verified"
+    }
+  ],
+  "edges_remove": []
+}

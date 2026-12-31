@@ -1,0 +1,30 @@
+{
+  "reward_id": "rew_1",
+  "components": [
+    {
+      "name": "r_goal",
+      "value": 1.0,
+      "grounding": {
+        "type": "evidence",
+        "refs": ["ev_1"],
+        "state_version": 42
+      }
+    },
+    {
+      "name": "r_novel",
+      "value": -0.2,
+      "grounding": {
+        "type": "action_fingerprint",
+        "refs": ["act_1"]
+      }
+    }
+  ],
+  "vector": {
+    "r_goal": 1.0,
+    "r_novel": -0.2
+  },
+  "scalar": 0.8,
+  "evidence_refs": ["ev_1"],
+  "state_version": 42,
+  "weights_profile": "coverage"
+}

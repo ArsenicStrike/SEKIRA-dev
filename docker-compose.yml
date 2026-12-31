@@ -1,0 +1,106 @@
+name: sekira
+
+x-backend-env: &backend-env
+  SEKIRA_ENVIRONMENT: development
+  SEKIRA_DATABASE_URL: postgresql+psycopg://sekira:${SEKIRA_DB_PASSWORD:-sekira-dev-password}@postgres:5432/sekira
+  SEKIRA_REDIS_URL: redis://redis:6379/0
+  SEKIRA_NEO4J_URI: bolt://neo4j:7687
+  SEKIRA_NEO4J_USER: neo4j
+  SEKIRA_NEO4J_PASSWORD: ${SEKIRA_NEO4J_PASSWORD:-sekira-dev-neo4j}
+  SEKIRA_SESSION_SECRET: ${SEKIRA_SESSION_SECRET:-dev-only-session-secret-change-me-32chars}
+  SEKIRA_ALLOWED_ORIGINS: '["http://localhost:5173"]'
+  SEKIRA_COOKIE_SECURE: "false"
+  SEKIRA_OBJECT_STORE_ROOT: /app/.data/artifacts
+  SEKIRA_MAX_INLINE_BYTES: "65536"
+  SEKIRA_MAX_PARALLEL: "4"
+  SEKIRA_FANOUT_TIMEOUT_SECONDS: "60"
+
+services:
+  postgres:
+    image: postgres:17.2-alpine
+    environment:
+      POSTGRES_DB: sekira
+      POSTGRES_USER: sekira
+      POSTGRES_PASSWORD: ${SEKIRA_DB_PASSWORD:-sekira-dev-password}
+    ports:
+      - "127.0.0.1:${SEKIRA_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sekira -d sekira"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${SEKIRA_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  neo4j:
+    image: neo4j:5.26.0-community
+    environment:
+      NEO4J_AUTH: neo4j/${SEKIRA_NEO4J_PASSWORD:-sekira-dev-neo4j}
+      NEO4J_PASSWORD: ${SEKIRA_NEO4J_PASSWORD:-sekira-dev-neo4j}
+    ports:
+      - "127.0.0.1:${SEKIRA_NEO4J_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${SEKIRA_NEO4J_BOLT_PORT:-7687}:7687"
+    volumes:
+      - neo4j_data:/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - cypher-shell -u neo4j -p "$${NEO4J_PASSWORD}" "RETURN 1" >/dev/null 2>&1
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["alembic", "-c", "alembic.ini", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment: *backend-env
+    ports:
+      - "127.0.0.1:${SEKIRA_API_PORT:-8000}:8000"
+    volumes:
+      - artifacts_data:/app/.data/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${SEKIRA_FRONTEND_PORT:-5173}:80"
+    depends_on:
+      api:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  neo4j_data:
+  artifacts_data:

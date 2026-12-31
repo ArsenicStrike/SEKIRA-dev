@@ -1,0 +1,42 @@
+:root {
+  /* Base theme palette: Dark, Light, Red with six alpha levels (1 -> 0.08). */
+  --sekira-dark-rgb: 17, 24, 39;
+  --sekira-light-rgb: 255, 255, 255;
+  --sekira-red-rgb: 220, 38, 38;
+
+  --sekira-dark-1: rgba(var(--sekira-dark-rgb), 1);
+  --sekira-dark-2: rgba(var(--sekira-dark-rgb), 0.8);
+  --sekira-dark-3: rgba(var(--sekira-dark-rgb), 0.6);
+  --sekira-dark-4: rgba(var(--sekira-dark-rgb), 0.4);
+  --sekira-dark-5: rgba(var(--sekira-dark-rgb), 0.2);
+  --sekira-dark-6: rgba(var(--sekira-dark-rgb), 0.08);
+
+  --sekira-light-1: rgba(var(--sekira-light-rgb), 1);
+  --sekira-light-2: rgba(var(--sekira-light-rgb), 0.8);
+  --sekira-light-3: rgba(var(--sekira-light-rgb), 0.6);
+  --sekira-light-4: rgba(var(--sekira-light-rgb), 0.4);
+  --sekira-light-5: rgba(var(--sekira-light-rgb), 0.2);
+  --sekira-light-6: rgba(var(--sekira-light-rgb), 0.08);
+
+  --sekira-red-1: rgba(var(--sekira-red-rgb), 1);
+  --sekira-red-2: rgba(var(--sekira-red-rgb), 0.8);
+  --sekira-red-3: rgba(var(--sekira-red-rgb), 0.6);
+  --sekira-red-4: rgba(var(--sekira-red-rgb), 0.4);
+  --sekira-red-5: rgba(var(--sekira-red-rgb), 0.2);
+  --sekira-red-6: rgba(var(--sekira-red-rgb), 0.08);
+
+  /* Status palette; always pair color with icon/label. */
+  --sekira-danger-rgb: 244, 63, 94;
+  --sekira-warning-rgb: 249, 115, 22;
+  --sekira-caution-rgb: 234, 179, 8;
+  --sekira-success-rgb: 34, 197, 94;
+  --sekira-info-rgb: 59, 130, 246;
+  --sekira-neutral-rgb: 156, 163, 175;
+
+  --sekira-status-danger: rgb(var(--sekira-danger-rgb));
+  --sekira-status-warning: rgb(var(--sekira-warning-rgb));
+  --sekira-status-caution: rgb(var(--sekira-caution-rgb));
+  --sekira-status-success: rgb(var(--sekira-success-rgb));
+  --sekira-status-info: rgb(var(--sekira-info-rgb));
+  --sekira-status-neutral: rgb(var(--sekira-neutral-rgb));
+}
