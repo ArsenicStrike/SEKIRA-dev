@@ -115,8 +115,7 @@ def check_file(path: Path) -> list[str]:
                 and target_parts[3] == "adapters"
             ):
                 errors.append(
-                    f"{current}:{lineno}: application tidak boleh mengimpor adapter "
-                    f"('{name}')"
+                    f"{current}:{lineno}: application tidak boleh mengimpor adapter ('{name}')"
                 )
     return errors
 

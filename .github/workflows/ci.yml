@@ -11,6 +11,22 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_DB: sekira_test
+          POSTGRES_USER: sekira
+          POSTGRES_PASSWORD: sekira
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sekira -d sekira_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SEKIRA_TEST_DATABASE_URL: postgresql+psycopg://sekira:sekira@127.0.0.1:5432/sekira_test
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

@@ -6,12 +6,15 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+from sekira.modules.mission.adapters import models as mission_models  # noqa: F401
+from sekira.platform.persistence import models as platform_models  # noqa: F401
+from sekira.platform.persistence.db import Base
+
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Metadata will be attached as modules define SQLAlchemy tables in the next phase.
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def database_url() -> str:
