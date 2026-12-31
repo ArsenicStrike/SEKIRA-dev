@@ -226,7 +226,8 @@ export interface Error {
     | 'POLICY_REJECTED'
     | 'RATE_LIMITED'
     | 'BUDGET_EXCEEDED'
-    | 'DEPENDENCY_UNAVAILABLE';
+    | 'DEPENDENCY_UNAVAILABLE'
+    | 'INTERNAL_ERROR';
   message: string;
   details?: {
     [k: string]: unknown;
@@ -532,6 +533,22 @@ export interface KillSwitchActivatedPayload {
   mission_ids: Id[];
   affected?: MissionStatusChange[];
   local_audit_chain_hash?: string | null;
+}
+export interface AuthSessionRequest {
+  password: string;
+}
+export interface AuthSessionResponse {
+  leader_id: string;
+  token: string;
+  csrf_token: string;
+  expires_at: string;
+}
+export interface ReauthRequest {
+  password: string;
+}
+export interface ReauthResponse {
+  re_auth_token: string;
+  expires_at: string;
 }
 export interface Action {
   action_id: Id;

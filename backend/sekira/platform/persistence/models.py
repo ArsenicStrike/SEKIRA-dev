@@ -57,6 +57,31 @@ class EventRow(Base):
     prev_event_hash: Mapped[str | None] = mapped_column(String(71), nullable=True)
     event_hash: Mapped[str] = mapped_column(String(71), nullable=False)
 
+    def to_ws_message(self) -> dict[str, Any]:
+        """Shape matching WsEventMessage/EventEnvelope contract (api.md §3)."""
+
+        from sekira.platform.persistence.events import _format_timestamp
+
+        def _ts(dt: datetime | None) -> str | None:
+            return _format_timestamp(dt) if dt else None
+
+        return {
+            "kind": "event",
+            "event_id": self.event_id,
+            "mission_id": self.mission_id,
+            "seq": self.seq,
+            "type": self.type,
+            "version": self.version,
+            "occurred_at": _ts(self.occurred_at),
+            "actor": self.actor,
+            "causation_id": self.causation_id,
+            "correlation_id": self.correlation_id,
+            "state_version": self.state_version,
+            "payload": self.payload,
+            "prev_event_hash": self.prev_event_hash,
+            "event_hash": self.event_hash,
+        }
+
 
 class OutboxRow(Base):
     __tablename__ = "outbox"

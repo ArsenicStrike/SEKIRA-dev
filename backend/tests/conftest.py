@@ -29,6 +29,8 @@ def settings() -> Settings:
         neo4j_user="neo4j",
         neo4j_password="test-neo4j-password",
         session_secret="test-session-secret-that-is-at-least-32-chars",
+        leader_username="leader",
+        leader_password="correct-password",
         allowed_origins=["http://localhost:5173"],
         cookie_secure=False,
     )
@@ -73,7 +75,8 @@ def database(database_url: str) -> Iterator[Database]:
         connection.execute(
             text(
                 "TRUNCATE missions, objectives, scope_rules, events, outbox, "
-                "idempotency_keys RESTART IDENTITY CASCADE"
+                "idempotency_keys, leader_sessions, reauth_tokens "
+                "RESTART IDENTITY CASCADE"
             )
         )
     try:

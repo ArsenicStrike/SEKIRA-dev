@@ -244,7 +244,8 @@
             "POLICY_REJECTED",
             "RATE_LIMITED",
             "BUDGET_EXCEEDED",
-            "DEPENDENCY_UNAVAILABLE"
+            "DEPENDENCY_UNAVAILABLE",
+            "INTERNAL_ERROR"
           ]
         },
         "message": {
@@ -1784,6 +1785,78 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "AuthSessionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "password"
+      ],
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AuthSessionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "leader_id",
+        "token",
+        "csrf_token",
+        "expires_at"
+      ],
+      "properties": {
+        "leader_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "csrf_token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ReauthRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "password"
+      ],
+      "properties": {
+        "password": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ReauthResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "re_auth_token",
+        "expires_at"
+      ],
+      "properties": {
+        "re_auth_token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     },
