@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 
-
 class StreamSink(Protocol):
     """Port: Redis Streams sink (xadd/xlen). Concrete adapter: redis-py client."""
 
