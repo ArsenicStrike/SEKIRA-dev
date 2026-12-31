@@ -100,20 +100,26 @@ def test_bearer_token_mutation_not_blocked_by_csrf(client: TestClient) -> None:
     login = client.post("/auth/session", json={"password": "correct-password"})
     bearer = login.json()["token"]
     headers = {"Authorization": f"Bearer {bearer}"}
-    # /api/v1/missions does not exist yet (Phase B); expect 404, NOT 401/403
+    # bearer-authenticated mutation must not be blocked by CSRF (403 FORBIDDEN
+    # with reason=csrf_mismatch). Empty body → mission create raises
+    # SCOPE_VIOLATION (403, different code) — the key assertion is that the
+    # failure is a domain error, not a CSRF/auth rejection.
     response = client.post("/api/v1/missions", json={}, headers=headers)
-    assert response.status_code == 404
-    assert response.json()["error"]["code"] == "NOT_FOUND"
+    error = response.json()["error"]
+    assert error.get("details", {}).get("reason") != "csrf_mismatch"
+    assert error["code"] in ("SCOPE_VIOLATION", "VALIDATION_ERROR")
 
 
 def test_cookie_mutation_with_csrf_token_passes_csrf_check(client: TestClient) -> None:
     login = client.post("/auth/session", json={"password": "correct-password"})
     csrf = login.json()["csrf_token"]
     headers = {"X-CSRF-Token": csrf}
-    # /api/v1/missions does not exist yet (Phase B); expect 404, NOT 403
+    # cookie + valid CSRF header passes the CSRF check; empty body then
+    # fails mission creation with a domain error, NOT a CSRF rejection.
     response = client.post("/api/v1/missions", json={}, headers=headers)
-    assert response.status_code == 404
-    assert response.json()["error"]["code"] == "NOT_FOUND"
+    error = response.json()["error"]
+    assert error.get("details", {}).get("reason") != "csrf_mismatch"
+    assert error["code"] in ("SCOPE_VIOLATION", "VALIDATION_ERROR")
 
 
 # --- re-auth step-up ---------------------------------------------------------

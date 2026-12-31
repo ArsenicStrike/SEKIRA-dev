@@ -251,6 +251,18 @@ class CsrfMiddleware(BaseHTTPMiddleware):
         if request.method in MUTATING_METHODS:
             bearer = request.headers.get("Authorization", "")
             if bearer.startswith(BEARER_PREFIX):
+                record = self._session_store.get_by_token(bearer[len(BEARER_PREFIX) :].strip())
+                if record is None:
+                    req_id = current_request_id()
+                    return JSONResponse(
+                        status_code=401,
+                        content=make_envelope(
+                            "UNAUTHENTICATED",
+                            "invalid or expired bearer token",
+                            req_id,
+                        ).to_body(),
+                    )
+                request.state.session_record = record
                 return await call_next(request)  # bearer = automation, no CSRF needed
             session_cookie = request.cookies.get(SESSION_COOKIE, "")
             if not session_cookie:
@@ -269,6 +281,7 @@ class CsrfMiddleware(BaseHTTPMiddleware):
                             details={"reason": "csrf_mismatch"},
                         ).to_body(),
                     )
+                request.state.session_record = record
         return await call_next(request)
 
 

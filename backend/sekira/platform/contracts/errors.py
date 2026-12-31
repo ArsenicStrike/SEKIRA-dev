@@ -92,6 +92,11 @@ class StateConflictError(SekiraDomainError):
     status_code = 409
 
 
+class NotFoundError(SekiraDomainError):
+    code = "NOT_FOUND"
+    status_code = 404
+
+
 class VerificationRejected(SekiraDomainError):
     code = "POLICY_REJECTED"
     status_code = 422

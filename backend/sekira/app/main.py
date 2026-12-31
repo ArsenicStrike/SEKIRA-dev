@@ -43,6 +43,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs_enabled else None,
     )
     app.state.settings = cfg
+    from sekira.platform.persistence.db import Database
+
+    database = Database(str(cfg.database_url))
+    app.state.database = database
     session_store = (
         InMemorySessionStore()
     )  # ponytail: use PostgresSessionStore(cfg.database_url) in multi-worker deploy
@@ -103,5 +107,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- auth router (issue #26) ------------------------------------------
     app.include_router(create_auth_router(cfg, session_store))
+
+    # --- mission router (issue #27) ---------------------------------------
+    from sekira.app.api import create_mission_router
+
+    app.include_router(create_mission_router())
 
     return app
