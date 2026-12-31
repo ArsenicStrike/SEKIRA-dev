@@ -1,0 +1,5 @@
+{
+  "from": "SCOPED",
+  "to": "RUNNING",
+  "reason": "Leader started mission"
+}

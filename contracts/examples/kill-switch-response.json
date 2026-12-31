@@ -1,0 +1,15 @@
+{
+  "scope": "mission",
+  "affected": [
+    {
+      "mission_id": "mis_1",
+      "from": "RUNNING",
+      "to": "ABORTING",
+      "reason": "Emergency stop"
+    }
+  ],
+  "event_ids": [
+    "evt_4",
+    "evt_5"
+  ]
+}

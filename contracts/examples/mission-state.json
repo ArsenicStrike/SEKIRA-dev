@@ -1,0 +1,82 @@
+{
+  "mission_id": "mis_1",
+  "status": "SCOPED",
+  "state_version": 2,
+  "scope_version": 1,
+  "last_seq": 2,
+  "mission": {
+    "type": "Mission",
+    "schema_version": 1,
+    "mission_id": "mis_1",
+    "name": "Lab range exercise",
+    "description": "Authorized isolated lab mission",
+    "labels": {
+      "environment": "lab"
+    },
+    "status": "SCOPED",
+    "state_version": 2,
+    "scope_version": 1,
+    "objective": {
+      "objective_id": "ob_1",
+      "parent_id": null,
+      "title": "Prove read access to internal app",
+      "description": null,
+      "exit_condition": {
+        "kind": "evidence",
+        "claim": "read access to internal-app",
+        "min_count": 1
+      },
+      "status": "ACTIVE",
+      "evidence_refs": [],
+      "created_at": "2026-01-01T10:00:00Z",
+      "updated_at": "2026-01-01T10:00:00Z"
+    },
+    "scope": [
+      {
+        "scope_id": "scr_1",
+        "kind": "allow",
+        "target_type": "cidr",
+        "value": "10.20.0.0/24",
+        "ports": [
+          80,
+          443
+        ],
+        "time_window": {
+          "start": "2026-01-01T00:00:00Z",
+          "end": "2026-01-02T00:00:00Z"
+        },
+        "rate_limit": "10/m",
+        "scope_version": 1
+      }
+    ],
+    "roe": {
+      "authorization_statement": "Authorized isolated lab copy only",
+      "environment": "isolated_lab",
+      "approval_classes": [
+        "destructive",
+        "exfiltration"
+      ],
+      "destructive_allowed": false,
+      "data_policy": {
+        "redaction": "standard",
+        "retention_days": 30
+      },
+      "emergency_contact": "lead@lab.local",
+      "auto_approve_low_risk": false
+    },
+    "budget": {
+      "max_turns": 100,
+      "max_time_seconds": 3600,
+      "max_tokens": 100000,
+      "max_actions": 200,
+      "max_sandboxes": 2,
+      "max_parallel": 4
+    },
+    "profile": "coverage",
+    "seed": 42,
+    "attack_version": "v20",
+    "created_at": "2026-01-01T10:00:00Z",
+    "updated_at": "2026-01-01T10:00:00Z",
+    "last_event_seq": 2
+  }
+}

@@ -155,6 +155,28 @@ export type WsClientCommand =
   | SessionInterruptCommand
   | ApprovalDecisionCommand
   | PingCommand;
+export type TargetType = 'domain' | 'ip' | 'cidr' | 'url' | 'identity';
+export type ExitCondition =
+  | {
+      kind: 'fact';
+      predicate: string;
+      args: string[];
+    }
+  | {
+      kind: 'evidence';
+      claim: string;
+      min_count: number;
+    };
+export type KillSwitchRequest =
+  | {
+      scope: 'mission';
+      mission_id: Id;
+      reason: string;
+    }
+  | {
+      scope: 'all';
+      reason: string;
+    };
 export type VerdictPreObject = VerdictBase & {
   phase?: 'pre';
   layer?: 'V0' | 'V1' | 'V2' | 'V3';
@@ -333,6 +355,184 @@ export interface GraphFrontierResponse {
   }[];
   generated_at: string;
 }
+export interface TimeWindow {
+  start: string;
+  end: string;
+}
+export interface ScopeRuleSpec {
+  kind: 'allow' | 'deny';
+  target_type: TargetType;
+  value: string;
+  ports?: number[];
+  time_window?: TimeWindow;
+  rate_limit?: string;
+}
+export interface SubgoalSpec {
+  title: string;
+  description?: string | null;
+  exit_condition: ExitCondition;
+}
+export interface ObjectiveSpec {
+  title: string;
+  description?: string | null;
+  exit_condition: ExitCondition;
+  subgoals?: SubgoalSpec[];
+}
+export interface Objective {
+  objective_id: Id;
+  parent_id?: Id | null;
+  title: string;
+  description: string | null;
+  exit_condition: ExitCondition;
+  status: ObjectiveStatus;
+  evidence_refs: Id[];
+  created_at: string;
+  updated_at: string;
+}
+export interface BudgetLimits {
+  max_turns: number;
+  max_time_seconds: number;
+  max_tokens: number;
+  max_actions: number;
+  max_sandboxes: number;
+  max_parallel: number;
+}
+export interface Roe {
+  authorization_statement: string;
+  environment: 'authorized_copy' | 'isolated_lab' | 'cyber_range';
+  approval_classes: string[];
+  destructive_allowed: boolean;
+  data_policy: {
+    redaction: 'standard' | 'strict';
+    retention_days: number;
+  };
+  emergency_contact?: string | null;
+  auto_approve_low_risk?: boolean;
+}
+export interface MissionCreateRequest {
+  name: string;
+  description?: string | null;
+  labels?: {
+    [k: string]: string;
+  };
+  objective: ObjectiveSpec;
+  scope: ScopeRuleSpec[];
+  roe: Roe;
+  budget: BudgetLimits;
+  profile: 'stealth' | 'coverage' | 'speed';
+  attack_version: string;
+}
+export interface Mission {
+  type: 'Mission';
+  schema_version: number;
+  mission_id: Id;
+  name: string;
+  description: string | null;
+  labels: {
+    [k: string]: string;
+  };
+  status: MissionStatus;
+  state_version: number;
+  scope_version: number;
+  objective: Objective;
+  scope: ScopeRule[];
+  roe: Roe;
+  budget: BudgetLimits;
+  profile: 'stealth' | 'coverage' | 'speed';
+  seed: number;
+  attack_version: string;
+  created_at: string;
+  updated_at: string;
+  last_event_seq: number;
+}
+export interface ScopeRule {
+  scope_id: Id;
+  kind: 'allow' | 'deny';
+  target_type: TargetType;
+  value: string;
+  ports?: number[];
+  time_window?: TimeWindow;
+  rate_limit?: string;
+  scope_version: number;
+}
+export interface MissionSummary {
+  mission_id: Id;
+  name: string;
+  objective_title?: string;
+  status: MissionStatus;
+  state_version: number;
+  scope_version: number;
+  profile: 'stealth' | 'coverage' | 'speed';
+  attack_version: string;
+  created_at: string;
+  updated_at: string;
+  last_event_seq: number;
+}
+export interface MissionListResponse {
+  items: MissionSummary[];
+  next_cursor: string | null;
+}
+export interface MissionStateResponse {
+  mission_id: Id;
+  status: MissionStatus;
+  state_version: number;
+  scope_version: number;
+  last_seq: number;
+  mission: Mission;
+}
+export interface MissionValidateRequest {
+  dry_run?: boolean;
+}
+export interface ValidationIssue {
+  code: string;
+  message: string;
+  field?: string;
+}
+export interface MissionValidateResponse {
+  mission_id: Id;
+  valid: boolean;
+  dry_run: boolean;
+  errors: ValidationIssue[];
+  mission: Mission;
+  state_version: number;
+}
+export interface MissionLifecycleResponse {
+  mission: Mission;
+  state_version: number;
+  event_ids: Id[];
+}
+export interface MissionStatusChange {
+  mission_id: Id;
+  from: MissionStatus;
+  to: MissionStatus;
+  reason?: string | null;
+}
+export interface KillSwitchResponse {
+  scope: 'all' | 'mission';
+  affected: MissionStatusChange[];
+  event_ids: Id[];
+}
+export interface MissionCreatedPayload {
+  mission_id: Id;
+  name: string;
+  status: MissionStatus;
+  profile: 'stealth' | 'coverage' | 'speed';
+  attack_version: string;
+  objective: Objective;
+  scope_version: number;
+}
+export interface MissionStatusChangedPayload {
+  from: MissionStatus;
+  to: MissionStatus;
+  reason: string | null;
+}
+export interface KillSwitchActivatedPayload {
+  scope: 'all' | 'mission';
+  reason: string;
+  mission_ids: Id[];
+  affected?: MissionStatusChange[];
+  local_audit_chain_hash?: string | null;
+}
 export interface Action {
   action_id: Id;
   kind: ActionKind;
@@ -384,16 +584,4 @@ export interface Reward {
   evidence_refs: Id[];
   state_version: number;
   weights_profile: 'stealth' | 'coverage' | 'speed';
-}
-export interface ScopeRule {
-  scope_id: Id;
-  kind: 'allow' | 'deny';
-  target_type: string;
-  value: string;
-  ports?: number[];
-  time_window?: {
-    [k: string]: unknown;
-  };
-  rate_limit?: string;
-  scope_version: number;
 }

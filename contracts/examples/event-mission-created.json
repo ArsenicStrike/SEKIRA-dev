@@ -1,0 +1,23 @@
+{
+  "mission_id": "mis_1",
+  "name": "Lab range exercise",
+  "status": "DRAFT",
+  "profile": "coverage",
+  "attack_version": "v20",
+  "objective": {
+    "objective_id": "ob_1",
+    "parent_id": null,
+    "title": "Prove read access to internal app",
+    "description": null,
+    "exit_condition": {
+      "kind": "evidence",
+      "claim": "read access to internal-app",
+      "min_count": 1
+    },
+    "status": "ACTIVE",
+    "evidence_refs": [],
+    "created_at": "2026-01-01T10:00:00Z",
+    "updated_at": "2026-01-01T10:00:00Z"
+  },
+  "scope_version": 0
+}

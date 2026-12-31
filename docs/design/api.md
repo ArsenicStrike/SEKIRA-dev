@@ -116,6 +116,13 @@ bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
 | `GET` | `/health` | Liveness/readiness komponen |
 | `GET` | `/config` | Versi, model terdaftar, fallback, tool catalog + allowlist, ATT&CK version (tanpa secret) |
 
+Respons lifecycle mission memakai kontrak bersama: `Mission` untuk detail,
+`MissionListResponse` untuk daftar, `MissionStateResponse` untuk
+`GET /missions/{id}/state`, `MissionValidateResponse` untuk validate (memuat
+`valid`, `dry_run`, `errors`), `MissionLifecycleResponse` untuk start/pause/
+resume/abort, serta `KillSwitchRequest`/`KillSwitchResponse` untuk
+`POST /kill-switch`.
+
 Respons daftar: `id`, `type`, `status`, `summary`, `updated_at`,
 `next_cursor`. Detail menyertakan `_links` lineage dan field terstruktur.
 Mutasi mengembalikan `202` bila diproses async, `409` bila konflik state, `403`

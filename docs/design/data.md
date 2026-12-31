@@ -84,6 +84,20 @@ yatim). Jika penulisan artefak gagal, aksi fail-closed dan bukti tidak sah.
 | **SearchStats** | Statistik search per turn | `stats_id`, mission_id, turn_id, candidates, expanded_nodes, depth, selected, created_at |
 | **ReportSection** | Bagian laporan | `section_id`, report_id, order, title, content_ref, evidence_refs |
 
+Kontrak input Leader untuk mission ada di `MissionCreateRequest`: `objective`
+berisi `title` + `exit_condition` terstruktur (`fact` atau `evidence` dengan
+`min_count`), `scope` berisi `ScopeRuleSpec` (`kind`, `target_type` ∈
+`domain/ip/cidr/url/identity`, `value`, `ports`, `time_window`, `rate_limit`),
+`roe` berisi `authorization_statement`, `environment`
+(`authorized_copy/isolated_lab/cyber_range`), `approval_classes`,
+`destructive_allowed`, `data_policy`, dan `budget` berisi limit eksplisit
+(`max_turns`, `max_time_seconds`, `max_tokens`, `max_actions`,
+`max_sandboxes`, `max_parallel`). Respons lifecycle memakai `Mission`,
+`MissionStateResponse`, `MissionValidateResponse`, dan
+`MissionLifecycleResponse`; payload event penting ada di
+`MissionCreatedPayload`, `MissionStatusChangedPayload`, dan
+`KillSwitchActivatedPayload`.
+
 Setiap objek dibungkus **envelope umum**:
 
 ```json
