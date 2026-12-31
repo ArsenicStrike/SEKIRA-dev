@@ -14,13 +14,16 @@ from sekira.platform.persistence.idempotency import (
     lookup_idempotency,
     store_idempotency,
 )
+from sekira.platform.persistence.models import EventRow, OutboxRow
 
 __all__ = [
     "Base",
     "Database",
     "EventRecord",
+    "EventRow",
     "IdempotencyConflict",
     "IdempotencyRecord",
+    "OutboxRow",
     "append_event",
     "compute_event_hash",
     "last_seq",
