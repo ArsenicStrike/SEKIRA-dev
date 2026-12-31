@@ -28,3 +28,6 @@ frontend/coverage/
 .DS_Store
 .idea/
 .vscode/
+
+# Agent tooling (local artifacts, not part of the project)
+.claude/

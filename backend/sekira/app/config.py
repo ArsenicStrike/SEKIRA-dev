@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     neo4j_password: SecretStr = Field(min_length=1)
 
     session_secret: SecretStr = Field(min_length=32)
+    leader_username: str = Field(default="leader")
+    leader_password: SecretStr = Field(min_length=8)
+    session_ttl_seconds: int = Field(default=48 * 3600, ge=60)
+    reauth_token_ttl_seconds: int = Field(default=300, ge=30, le=900)
     allowed_origins: list[AnyHttpUrl] = Field(default_factory=list)
     cookie_secure: bool = True
 
