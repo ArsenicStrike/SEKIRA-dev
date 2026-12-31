@@ -1,6 +1,44 @@
 /* AUTO-GENERATED from contracts/schemas/sekira.schema.json. Jangan edit manual; jalankan `pnpm contracts:generate`. */
 
 export type Id = string;
+export type IdPrefix =
+  | 'mis'
+  | 'ob'
+  | 'sg'
+  | 'scr'
+  | 'scp'
+  | 'gdn'
+  | 'plan'
+  | 'intent'
+  | 'act'
+  | 'sub'
+  | 'trn'
+  | 'chk'
+  | 'sbx'
+  | 'les'
+  | 'lck'
+  | 'att'
+  | 'ses'
+  | 'inp'
+  | 'art'
+  | 'obs'
+  | 'fact'
+  | 'hyp'
+  | 'ast'
+  | 'rel'
+  | 'tci'
+  | 'fnd'
+  | 'rew'
+  | 'ref'
+  | 'apr'
+  | 'bdg'
+  | 'rep'
+  | 'sum'
+  | 'sts'
+  | 'rsc'
+  | 'ev'
+  | 'vd'
+  | 'evt';
 export type Hash = string;
 export type Sensitivity = 'internal' | 'restricted' | 'secret-redacted';
 export type MissionStatus =
@@ -36,6 +74,22 @@ export type ScopeProposalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED
 export type ObservationStatus = 'INLINE' | 'SPILLED' | 'UNPARSED';
 export type FactStatus = 'observed' | 'verified' | 'disproven' | 'stale';
 export type GraphStatus = 'hypothesized' | 'observed' | 'verified' | 'disproven' | 'stale';
+export type TechniqueInstanceStatus = 'observed' | 'verified' | 'disproven' | 'stale';
+export type ScopeStatus = 'in_scope' | 'denied' | 'unknown';
+export type AssetKind =
+  'host' | 'service' | 'endpoint' | 'identity' | 'credential' | 'process' | 'url';
+export type AssetRelationType =
+  | 'HOSTS'
+  | 'EXPOSES'
+  | 'REACHABLE_TO'
+  | 'AUTHENTICATES_TO'
+  | 'TRUSTS'
+  | 'CONTROLS'
+  | 'DEPENDS_ON'
+  | 'DERIVED_FROM';
+export type RelationSourceType = 'evidence' | 'import' | 'hypothesis';
+export type EvidenceSupport = 'supports' | 'refutes' | 'neutral';
+export type ApprovalSubjectType = 'action' | 'scope_proposal';
 export type HypothesisStatus = 'proposed' | 'tested' | 'confirmed' | 'refuted';
 export type FindingStatus = 'CANDIDATE' | 'VERIFIED';
 export type EventType =

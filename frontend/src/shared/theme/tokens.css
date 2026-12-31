@@ -33,6 +33,48 @@
   --sekira-info-rgb: 59, 130, 246;
   --sekira-neutral-rgb: 156, 163, 175;
 
+  --sekira-danger-1: rgba(var(--sekira-danger-rgb), 1);
+  --sekira-danger-2: rgba(var(--sekira-danger-rgb), 0.8);
+  --sekira-danger-3: rgba(var(--sekira-danger-rgb), 0.6);
+  --sekira-danger-4: rgba(var(--sekira-danger-rgb), 0.4);
+  --sekira-danger-5: rgba(var(--sekira-danger-rgb), 0.2);
+  --sekira-danger-6: rgba(var(--sekira-danger-rgb), 0.08);
+
+  --sekira-warning-1: rgba(var(--sekira-warning-rgb), 1);
+  --sekira-warning-2: rgba(var(--sekira-warning-rgb), 0.8);
+  --sekira-warning-3: rgba(var(--sekira-warning-rgb), 0.6);
+  --sekira-warning-4: rgba(var(--sekira-warning-rgb), 0.4);
+  --sekira-warning-5: rgba(var(--sekira-warning-rgb), 0.2);
+  --sekira-warning-6: rgba(var(--sekira-warning-rgb), 0.08);
+
+  --sekira-caution-1: rgba(var(--sekira-caution-rgb), 1);
+  --sekira-caution-2: rgba(var(--sekira-caution-rgb), 0.8);
+  --sekira-caution-3: rgba(var(--sekira-caution-rgb), 0.6);
+  --sekira-caution-4: rgba(var(--sekira-caution-rgb), 0.4);
+  --sekira-caution-5: rgba(var(--sekira-caution-rgb), 0.2);
+  --sekira-caution-6: rgba(var(--sekira-caution-rgb), 0.08);
+
+  --sekira-success-1: rgba(var(--sekira-success-rgb), 1);
+  --sekira-success-2: rgba(var(--sekira-success-rgb), 0.8);
+  --sekira-success-3: rgba(var(--sekira-success-rgb), 0.6);
+  --sekira-success-4: rgba(var(--sekira-success-rgb), 0.4);
+  --sekira-success-5: rgba(var(--sekira-success-rgb), 0.2);
+  --sekira-success-6: rgba(var(--sekira-success-rgb), 0.08);
+
+  --sekira-info-1: rgba(var(--sekira-info-rgb), 1);
+  --sekira-info-2: rgba(var(--sekira-info-rgb), 0.8);
+  --sekira-info-3: rgba(var(--sekira-info-rgb), 0.6);
+  --sekira-info-4: rgba(var(--sekira-info-rgb), 0.4);
+  --sekira-info-5: rgba(var(--sekira-info-rgb), 0.2);
+  --sekira-info-6: rgba(var(--sekira-info-rgb), 0.08);
+
+  --sekira-neutral-1: rgba(var(--sekira-neutral-rgb), 1);
+  --sekira-neutral-2: rgba(var(--sekira-neutral-rgb), 0.8);
+  --sekira-neutral-3: rgba(var(--sekira-neutral-rgb), 0.6);
+  --sekira-neutral-4: rgba(var(--sekira-neutral-rgb), 0.4);
+  --sekira-neutral-5: rgba(var(--sekira-neutral-rgb), 0.2);
+  --sekira-neutral-6: rgba(var(--sekira-neutral-rgb), 0.08);
+
   --sekira-status-danger: rgb(var(--sekira-danger-rgb));
   --sekira-status-warning: rgb(var(--sekira-warning-rgb));
   --sekira-status-caution: rgb(var(--sekira-caution-rgb));

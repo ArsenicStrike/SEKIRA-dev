@@ -3,8 +3,8 @@ UV := uv run --project backend
 PNPM := pnpm --dir frontend
 
 .PHONY: bootstrap format lint typecheck test build contracts contracts-check \
-	check-boundaries check-docs check migrate migration dev-backend dev-frontend \
-	compose-up compose-down compose-logs clean
+	check-boundaries check-docs check-compose check migrate migration dev-backend \
+	dev-frontend compose-up compose-down compose-logs clean
 
 bootstrap:
 	uv sync --project backend
@@ -44,7 +44,10 @@ check-boundaries:
 check-docs:
 	python3 scripts/check_docs.py
 
-check: lint typecheck test contracts-check check-boundaries check-docs
+check-compose:
+	docker compose config -q
+
+check: lint typecheck test build contracts-check check-boundaries check-docs check-compose
 
 migrate:
 	$(UV) alembic -c alembic.ini upgrade head

@@ -10,6 +10,48 @@
       "minLength": 3,
       "pattern": "^[a-z][a-z0-9]*_[A-Za-z0-9_.-]+$"
     },
+    "IdPrefix": {
+      "type": "string",
+      "enum": [
+        "mis",
+        "ob",
+        "sg",
+        "scr",
+        "scp",
+        "gdn",
+        "plan",
+        "intent",
+        "act",
+        "sub",
+        "trn",
+        "chk",
+        "sbx",
+        "les",
+        "lck",
+        "att",
+        "ses",
+        "inp",
+        "art",
+        "obs",
+        "fact",
+        "hyp",
+        "ast",
+        "rel",
+        "tci",
+        "fnd",
+        "rew",
+        "ref",
+        "apr",
+        "bdg",
+        "rep",
+        "sum",
+        "sts",
+        "rsc",
+        "ev",
+        "vd",
+        "evt"
+      ]
+    },
     "Hash": {
       "type": "string",
       "pattern": "^sha256:[a-f0-9]{64}$"
@@ -108,6 +150,43 @@
     "GraphStatus": {
       "type": "string",
       "enum": ["hypothesized", "observed", "verified", "disproven", "stale"]
+    },
+    "TechniqueInstanceStatus": {
+      "type": "string",
+      "enum": ["observed", "verified", "disproven", "stale"]
+    },
+    "ScopeStatus": {
+      "type": "string",
+      "enum": ["in_scope", "denied", "unknown"]
+    },
+    "AssetKind": {
+      "type": "string",
+      "enum": ["host", "service", "endpoint", "identity", "credential", "process", "url"]
+    },
+    "AssetRelationType": {
+      "type": "string",
+      "enum": [
+        "HOSTS",
+        "EXPOSES",
+        "REACHABLE_TO",
+        "AUTHENTICATES_TO",
+        "TRUSTS",
+        "CONTROLS",
+        "DEPENDS_ON",
+        "DERIVED_FROM"
+      ]
+    },
+    "RelationSourceType": {
+      "type": "string",
+      "enum": ["evidence", "import", "hypothesis"]
+    },
+    "EvidenceSupport": {
+      "type": "string",
+      "enum": ["supports", "refutes", "neutral"]
+    },
+    "ApprovalSubjectType": {
+      "type": "string",
+      "enum": ["action", "scope_proposal"]
     },
     "HypothesisStatus": {
       "type": "string",

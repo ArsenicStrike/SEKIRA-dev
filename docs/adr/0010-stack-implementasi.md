@@ -16,8 +16,10 @@ ketat sejak awal.
   menjadi extra opsional (`llm`, `execution`) agar composition root tetap
   ringan.
 - **Frontend:** React 19 + Vite 8 + TypeScript 5.9 strict, `pnpm`, Vitest +
-  Testing Library, dan ESLint. Tema memakai token CSS Dark/Light/Red dengan
-  enam tingkat alpha dan palet status terpisah.
+  Testing Library, dan ESLint. Routing memakai React Router (`react-router-dom`),
+  store ternormalisasi memakai Zustand; pemanggilan REST/WS dibungkus klien
+  `shared/`. Tema memakai token CSS Dark/Light/Red dengan enam tingkat alpha dan
+  palet status terpisah dengan skala alpha yang sama.
 - **Kontrak bersama:** JSON Schema Draft 2020-12 di
   `contracts/schemas/sekira.schema.json` adalah sumber kanonik. Backend
   memvalidasi instance dengan `jsonschema`; frontend menghasilkan tipe

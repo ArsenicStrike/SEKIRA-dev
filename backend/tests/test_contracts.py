@@ -52,6 +52,84 @@ def test_unknown_command_field_rejected() -> None:
         validate_definition("WsClientCommand", example)
 
 
+def test_id_prefixes_synchronized_with_docs(repo_root: Path) -> None:
+    schema = load_schema()
+    data_doc = (repo_root / "docs" / "design" / "data.md").read_text(encoding="utf-8")
+    prefix_section = data_doc.split("Prefix ID:", maxsplit=1)[1].split("\n\n", maxsplit=1)[0]
+    doc_prefixes = set(re.findall(r"`([a-z]+)_`", prefix_section))
+    assert set(schema["$defs"]["IdPrefix"]["enum"]) == doc_prefixes
+
+
+def test_canonical_enums_match_docs() -> None:
+    schema = load_schema()
+    definitions = schema["$defs"]
+    expected = {
+        "MissionStatus": [
+            "DRAFT",
+            "SCOPED",
+            "RUNNING",
+            "WAITING_APPROVAL",
+            "PAUSED",
+            "STUCK",
+            "ABORTING",
+            "COMPLETED",
+            "FAILED",
+            "ABORTED",
+        ],
+        "ObjectiveStatus": ["ACTIVE", "BLOCKED", "DONE", "ABANDONED"],
+        "PlanStatus": ["active", "superseded", "discarded"],
+        "IntentStatus": ["proposed", "active", "achieved", "failed", "abandoned"],
+        "ActionStatus": [
+            "proposed",
+            "accepted",
+            "rejected",
+            "dispatched",
+            "completed",
+            "cancelled",
+        ],
+        "SubtaskStatus": ["pending", "running", "done", "failed", "timeout", "cancelled"],
+        "TurnStatus": ["running", "completed", "failed", "cancelled"],
+        "AttemptStatus": ["RUNNING", "COMPLETED", "FAILED", "TIMEOUT", "CANCELLED", "UNKNOWN"],
+        "SessionStatus": ["ALIVE", "SUSPENDED", "LOST", "REVOKED", "CLOSED"],
+        "SandboxStatus": [
+            "REQUESTED",
+            "PROVISIONING",
+            "READY",
+            "RUNNING",
+            "FAILED",
+            "DESTROYED",
+        ],
+        "VerdictPre": ["PASS", "REJECT", "REQUIRE_APPROVAL"],
+        "VerdictPost": ["PASS", "UNKNOWN", "REJECT"],
+        "ApprovalStatus": ["PENDING", "DECIDED", "EXPIRED", "INVALIDATED"],
+        "ApprovalDecision": ["approve", "deny"],
+        "ScopeProposalStatus": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"],
+        "ObservationStatus": ["INLINE", "SPILLED", "UNPARSED"],
+        "FactStatus": ["observed", "verified", "disproven", "stale"],
+        "GraphStatus": ["hypothesized", "observed", "verified", "disproven", "stale"],
+        "TechniqueInstanceStatus": ["observed", "verified", "disproven", "stale"],
+        "HypothesisStatus": ["proposed", "tested", "confirmed", "refuted"],
+        "FindingStatus": ["CANDIDATE", "VERIFIED"],
+        "ScopeStatus": ["in_scope", "denied", "unknown"],
+        "AssetKind": ["host", "service", "endpoint", "identity", "credential", "process", "url"],
+        "AssetRelationType": [
+            "HOSTS",
+            "EXPOSES",
+            "REACHABLE_TO",
+            "AUTHENTICATES_TO",
+            "TRUSTS",
+            "CONTROLS",
+            "DEPENDS_ON",
+            "DERIVED_FROM",
+        ],
+        "RelationSourceType": ["evidence", "import", "hypothesis"],
+        "EvidenceSupport": ["supports", "refutes", "neutral"],
+        "ApprovalSubjectType": ["action", "scope_proposal"],
+    }
+    for name, values in expected.items():
+        assert definitions[name]["enum"] == values
+
+
 def test_event_catalog_synchronized_with_docs(repo_root: Path) -> None:
     schema = load_schema()
     schema_events = set(schema["$defs"]["EventType"]["enum"])
