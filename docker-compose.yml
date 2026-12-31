@@ -33,7 +33,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:7.4.2-alpine
+    image: redis:8.12.2-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
       - "127.0.0.1:${SEKIRA_REDIS_PORT:-6379}:6379"
