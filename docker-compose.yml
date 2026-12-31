@@ -44,7 +44,7 @@ services:
       retries: 20
 
   neo4j:
-    image: neo4j:5.26.0-community
+    image: neo4j:5.26.35-community
     environment:
       NEO4J_AUTH: neo4j/${SEKIRA_NEO4J_PASSWORD:-sekira-dev-neo4j}
       NEO4J_PASSWORD: ${SEKIRA_NEO4J_PASSWORD:-sekira-dev-neo4j}
