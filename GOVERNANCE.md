@@ -11,8 +11,10 @@ tata kelola dilakukan di SEKIRA. Dokumen ini melengkapi
   request, atau ADR.
 - **Keselamatan lebih dahulu:** perubahan yang memengaruhi scope, approval,
   verifier, sandbox, kill switch, atau audit harus ditinjau dengan hati-hati.
-- **Konsensus yang bekerja:** diskusi publik didorong, tetapi maintainer tetap
-  bertanggung jawab atas keputusan akhir.
+- **Konsensus yang bekerja:** diskusi publik melalui
+  [GitHub Discussions](https://github.com/ArsenicStrike/SEKIRA-dev/discussions)
+  dan issue didorong, tetapi maintainer tetap bertanggung jawab atas keputusan
+  akhir.
 - **Dual-use dan keselamatan:** SEKIRA sengaja menyediakan kapabilitas
   full-spektrum untuk simulasi adversary pada sistem salinan/lab terotorisasi;
   keputusan tata kelola menjaga kontrol keselamatan, bukan melarang kapabilitas
@@ -35,8 +37,9 @@ bertahap tanpa perubahan formal pada dokumen ini.
 
 ### Perubahan rutin
 
-Perubahan kode, dokumentasi, test, dan perbaikan bug dibahas melalui issue atau
-pull request. Perubahan dapat di-merge setelah:
+Perubahan kode, dokumentasi, test, dan perbaikan bug dibahas melalui
+[GitHub Discussions](https://github.com/ArsenicStrike/SEKIRA-dev/discussions),
+issue, atau pull request. Perubahan dapat di-merge setelah:
 
 1. CI lulus (lint, typecheck, test, kontrak, boundary, docs, Compose).
 2. Mendapat review yang memadai sesuai risiko perubahan.

@@ -26,6 +26,7 @@ is responsible for lawful and ethical use.
 
 ## Berpartisipasi
 
+- [Diskusi komunitas](https://github.com/ArsenicStrike/SEKIRA-dev/discussions)
 - [Panduan kontribusi](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Etika penggunaan dan pengembangan](ETHICS.md)

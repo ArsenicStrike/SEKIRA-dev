@@ -8,7 +8,8 @@ penggunaan di luar lingkup yang dijelaskan di sini.
 
 1. Baca [dokumentasi](docs/README.md), terutama
    [workflow](docs/design/workflow.md) dan [operations](docs/design/operations.md).
-2. Cari issue dan diskusi yang sudah ada untuk menghindari duplikasi.
+2. Cari issue dan [diskusi](https://github.com/ArsenicStrike/SEKIRA-dev/discussions)
+   yang sudah ada untuk menghindari duplikasi.
 3. Pastikan Anda menjalankan versi/commit terbaru dari branch `main`.
 4. Untuk masalah build/test, jalankan `make bootstrap` lalu `make check` dan
    sertakan ringkasan error yang sudah diredaksi.
@@ -18,7 +19,8 @@ penggunaan di luar lingkup yang dijelaskan di sini.
 | Kebutuhan | Kanal |
 | --- | --- |
 | Bug non-keamanan | [Buka issue bug](https://github.com/ArsenicStrike/SEKIRA-dev/issues/new/choose) dengan template yang tersedia |
-| Usulan fitur/desain | [Buka issue fitur](https://github.com/ArsenicStrike/SEKIRA-dev/issues/new/choose) atau diskusi terlebih dahulu untuk perubahan besar |
+| Pertanyaan umum, ide, dan diskusi desain | [GitHub Discussions](https://github.com/ArsenicStrike/SEKIRA-dev/discussions) |
+| Usulan fitur/desain | [Buka issue fitur](https://github.com/ArsenicStrike/SEKIRA-dev/issues/new/choose), atau mulai diskusi di [GitHub Discussions](https://github.com/ArsenicStrike/SEKIRA-dev/discussions) untuk perubahan besar |
 | Kerentanan keamanan | **Privat** melalui [GitHub Security Advisories](https://github.com/ArsenicStrike/SEKIRA-dev/security/advisories/new) — lihat [SECURITY.md](SECURITY.md) |
 | Pelanggaran Code of Conduct | Privat kepada maintainer melalui [GitHub Security Advisories](https://github.com/ArsenicStrike/SEKIRA-dev/security/advisories/new) dengan awalan `[CoC]` — lihat [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) |
 | Pertanyaan kontribusi | Baca [CONTRIBUTING.md](CONTRIBUTING.md) terlebih dahulu |

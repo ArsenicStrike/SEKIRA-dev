@@ -88,8 +88,9 @@ Detail lengkap ada di
 harus masuk melalui **branch baru dan pull request**. Jangan commit atau push
 langsung ke `main`.
 
-1. Untuk perubahan non-sepele, buka issue terlebih dahulu agar lingkup dan
-   pendekatan dapat didiskusikan.
+1. Untuk perubahan non-sepele, buka diskusi di
+   [GitHub Discussions](https://github.com/ArsenicStrike/SEKIRA-dev/discussions)
+   atau issue terlebih dahulu agar lingkup dan pendekatan dapat didiskusikan.
 2. Buat branch baru dari `main` dengan nama deskriptif (misalnya `feat/...`,
    `fix/...`, `docs/...`, atau `chore/...`). Jaga perubahan tetap kecil dan
    terfokus; satu PR sebaiknya berisi satu tujuan.
