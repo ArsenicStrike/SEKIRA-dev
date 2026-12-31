@@ -3,6 +3,9 @@ contact_links:
   - name: Laporan kerentanan keamanan (privat)
     url: https://github.com/ArsenicStrike/SEKIRA-dev/security/advisories/new
     about: Jangan buka issue publik untuk kerentanan keamanan. Lihat SECURITY.md.
+  - name: Diskusi komunitas
+    url: https://github.com/ArsenicStrike/SEKIRA-dev/discussions
+    about: Gunakan GitHub Discussions untuk pertanyaan umum, ide, dan diskusi desain.
   - name: Panduan dukungan
     url: https://github.com/ArsenicStrike/SEKIRA-dev/blob/main/SUPPORT.md
     about: Baca SUPPORT.md sebelum membuka issue atau bertanya.
