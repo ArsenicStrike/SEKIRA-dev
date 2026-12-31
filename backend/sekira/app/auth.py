@@ -59,6 +59,8 @@ class InMemoryReauthStore:
         record = self._tokens.get(token)
         if record is None or record[2]:
             return False
+        if record[0] != leader_id:
+            return False  # token bound to issuing leader; reject other leaders
         if time.time() > record[1]:
             return False
         self._tokens[token] = (leader_id, record[1], True)
