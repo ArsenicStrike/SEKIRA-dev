@@ -2,8 +2,8 @@ import { Navigate, createBrowserRouter } from "react-router-dom";
 
 import { AppShell } from "@/app/layout/AppShell";
 import { Placeholder } from "@/app/pages/Placeholder";
-import MissionControlPage from "@/features/mission/MissionControlPage";
-import MissionListPage from "@/features/mission/MissionListPage";
+import { MissionControlPage } from "@/features/mission/MissionControlPage";
+import { MissionListPage } from "@/features/mission/MissionListPage";
 
 export const routes = createBrowserRouter([
   {
