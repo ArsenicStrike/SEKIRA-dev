@@ -84,14 +84,26 @@ Detail lengkap ada di
 
 ## Alur Kontribusi
 
+`main` dilindungi: semua perubahan — termasuk dokumentasi dan perbaikan kecil —
+harus masuk melalui **branch baru dan pull request**. Jangan commit atau push
+langsung ke `main`.
+
 1. Untuk perubahan non-sepele, buka issue terlebih dahulu agar lingkup dan
    pendekatan dapat didiskusikan.
-2. Buat branch dari `main` dan jaga perubahan tetap kecil dan terfokus.
+2. Buat branch baru dari `main` dengan nama deskriptif (misalnya `feat/...`,
+   `fix/...`, `docs/...`, atau `chore/...`). Jaga perubahan tetap kecil dan
+   terfokus; satu PR sebaiknya berisi satu tujuan.
 3. Implementasikan perubahan beserta test yang relevan.
 4. Jika mengubah kontrak, skema, atau perilaku yang terdokumentasi, perbarui
    dokumen desain dan kontrak dalam perubahan yang sama.
 5. Jalankan `make check` sebelum membuat pull request.
-6. Isi [template pull request](.github/PULL_REQUEST_TEMPLATE.md) dengan jelas.
+6. Commit ke branch tersebut, push branch ke remote, lalu buka pull request ke
+   `main`. Isi [template pull request](.github/PULL_REQUEST_TEMPLATE.md) dengan
+   jelas.
+7. Semua required check CI harus lulus dan review yang dipersyaratkan harus
+   disetujui sebelum merge. Merge ke `main` dilakukan melalui pull request,
+   bukan push langsung. Jangan merge PR sendiri tanpa review jika branch
+   protection mewajibkan review.
 
 ## Standar Koding dan Pengujian
 
