@@ -860,6 +860,933 @@
         }
       }
     },
+    "TargetType": {
+      "type": "string",
+      "enum": [
+        "domain",
+        "ip",
+        "cidr",
+        "url",
+        "identity"
+      ]
+    },
+    "TimeWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "ScopeRuleSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "target_type",
+        "value"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ]
+        },
+        "target_type": {
+          "$ref": "#/$defs/TargetType"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "uniqueItems": true
+        },
+        "time_window": {
+          "$ref": "#/$defs/TimeWindow"
+        },
+        "rate_limit": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/(s|m|h)$"
+        }
+      }
+    },
+    "ExitCondition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "predicate",
+            "args"
+          ],
+          "properties": {
+            "kind": {
+              "const": "fact"
+            },
+            "predicate": {
+              "type": "string",
+              "minLength": 1
+            },
+            "args": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "claim",
+            "min_count"
+          ],
+          "properties": {
+            "kind": {
+              "const": "evidence"
+            },
+            "claim": {
+              "type": "string",
+              "minLength": 1
+            },
+            "min_count": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    },
+    "SubgoalSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "exit_condition"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_condition": {
+          "$ref": "#/$defs/ExitCondition"
+        }
+      }
+    },
+    "ObjectiveSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "exit_condition"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_condition": {
+          "$ref": "#/$defs/ExitCondition"
+        },
+        "subgoals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubgoalSpec"
+          }
+        }
+      }
+    },
+    "Objective": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objective_id",
+        "title",
+        "description",
+        "exit_condition",
+        "status",
+        "evidence_refs",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "objective_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "parent_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_condition": {
+          "$ref": "#/$defs/ExitCondition"
+        },
+        "status": {
+          "$ref": "#/$defs/ObjectiveStatus"
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "BudgetLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_turns",
+        "max_time_seconds",
+        "max_tokens",
+        "max_actions",
+        "max_sandboxes",
+        "max_parallel"
+      ],
+      "properties": {
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_time_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_actions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_sandboxes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_parallel": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32
+        }
+      }
+    },
+    "Roe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "authorization_statement",
+        "environment",
+        "approval_classes",
+        "destructive_allowed",
+        "data_policy"
+      ],
+      "properties": {
+        "authorization_statement": {
+          "type": "string",
+          "minLength": 1
+        },
+        "environment": {
+          "type": "string",
+          "enum": [
+            "authorized_copy",
+            "isolated_lab",
+            "cyber_range"
+          ]
+        },
+        "approval_classes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "destructive_allowed": {
+          "type": "boolean"
+        },
+        "data_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "redaction",
+            "retention_days"
+          ],
+          "properties": {
+            "redaction": {
+              "type": "string",
+              "enum": [
+                "standard",
+                "strict"
+              ]
+            },
+            "retention_days": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "emergency_contact": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_approve_low_risk": {
+          "type": "boolean"
+        }
+      }
+    },
+    "MissionCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "objective",
+        "scope",
+        "roe",
+        "budget",
+        "profile",
+        "attack_version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "objective": {
+          "$ref": "#/$defs/ObjectiveSpec"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeRuleSpec"
+          }
+        },
+        "roe": {
+          "$ref": "#/$defs/Roe"
+        },
+        "budget": {
+          "$ref": "#/$defs/BudgetLimits"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "stealth",
+            "coverage",
+            "speed"
+          ]
+        },
+        "attack_version": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+)*$"
+        }
+      }
+    },
+    "Mission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "schema_version",
+        "mission_id",
+        "name",
+        "description",
+        "labels",
+        "status",
+        "state_version",
+        "scope_version",
+        "objective",
+        "scope",
+        "roe",
+        "budget",
+        "profile",
+        "seed",
+        "attack_version",
+        "created_at",
+        "updated_at",
+        "last_event_seq"
+      ],
+      "properties": {
+        "type": {
+          "const": "Mission"
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "objective": {
+          "$ref": "#/$defs/Objective"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeRule"
+          }
+        },
+        "roe": {
+          "$ref": "#/$defs/Roe"
+        },
+        "budget": {
+          "$ref": "#/$defs/BudgetLimits"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "stealth",
+            "coverage",
+            "speed"
+          ]
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "attack_version": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+)*$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_event_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MissionSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "name",
+        "status",
+        "state_version",
+        "scope_version",
+        "profile",
+        "attack_version",
+        "created_at",
+        "updated_at",
+        "last_event_seq"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "objective_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "stealth",
+            "coverage",
+            "speed"
+          ]
+        },
+        "attack_version": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+)*$"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_event_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MissionListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MissionSummary"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MissionStateResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "status",
+        "state_version",
+        "scope_version",
+        "last_seq",
+        "mission"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "last_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mission": {
+          "$ref": "#/$defs/Mission"
+        }
+      }
+    },
+    "MissionValidateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ValidationIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "MissionValidateResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "valid",
+        "dry_run",
+        "errors",
+        "mission",
+        "state_version"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ValidationIssue"
+          }
+        },
+        "mission": {
+          "$ref": "#/$defs/Mission"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MissionLifecycleResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission",
+        "state_version",
+        "event_ids"
+      ],
+      "properties": {
+        "mission": {
+          "$ref": "#/$defs/Mission"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      }
+    },
+    "MissionStatusChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "from": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "to": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "KillSwitchRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "mission_id",
+            "reason"
+          ],
+          "properties": {
+            "scope": {
+              "const": "mission"
+            },
+            "mission_id": {
+              "$ref": "#/$defs/Id"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scope",
+            "reason"
+          ],
+          "properties": {
+            "scope": {
+              "const": "all"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "KillSwitchResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "affected",
+        "event_ids"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "all",
+            "mission"
+          ]
+        },
+        "affected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MissionStatusChange"
+          }
+        },
+        "event_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
+        }
+      }
+    },
+    "MissionCreatedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "name",
+        "status",
+        "profile",
+        "attack_version",
+        "objective",
+        "scope_version"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "profile": {
+          "type": "string",
+          "enum": [
+            "stealth",
+            "coverage",
+            "speed"
+          ]
+        },
+        "attack_version": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+)*$"
+        },
+        "objective": {
+          "$ref": "#/$defs/Objective"
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "MissionStatusChangedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "reason"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "to": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "KillSwitchActivatedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "reason",
+        "mission_ids"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "enum": [
+            "all",
+            "mission"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mission_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "affected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MissionStatusChange"
+          }
+        },
+        "local_audit_chain_hash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "Action": {
       "type": "object",
       "additionalProperties": true,
@@ -1149,8 +2076,7 @@
           "enum": ["allow", "deny"]
         },
         "target_type": {
-          "type": "string",
-          "minLength": 1
+          "$ref": "#/$defs/TargetType"
         },
         "value": {
           "type": "string",
@@ -1166,10 +2092,11 @@
           "uniqueItems": true
         },
         "time_window": {
-          "type": "object"
+          "$ref": "#/$defs/TimeWindow"
         },
         "rate_limit": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^[1-9][0-9]*/(s|m|h)$"
         },
         "scope_version": {
           "type": "integer",

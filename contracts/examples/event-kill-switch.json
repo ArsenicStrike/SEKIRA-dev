@@ -1,0 +1,16 @@
+{
+  "scope": "mission",
+  "reason": "Emergency stop",
+  "mission_ids": [
+    "mis_1"
+  ],
+  "affected": [
+    {
+      "mission_id": "mis_1",
+      "from": "RUNNING",
+      "to": "ABORTING",
+      "reason": "Emergency stop"
+    }
+  ],
+  "local_audit_chain_hash": null
+}

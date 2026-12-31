@@ -32,10 +32,51 @@ def test_schema_is_valid_and_loadable() -> None:
         ("Verdict", "verdict-pre.json"),
         ("Verdict", "verdict-post.json"),
         ("Reward", "reward.json"),
+        ("Mission", "mission.json"),
+        ("MissionCreateRequest", "mission-create.json"),
+        ("MissionValidateRequest", "mission-validate-request.json"),
+        ("MissionStateResponse", "mission-state.json"),
+        ("MissionValidateResponse", "mission-validate-response.json"),
+        ("MissionLifecycleResponse", "mission-lifecycle-response.json"),
+        ("KillSwitchRequest", "kill-switch-request.json"),
+        ("KillSwitchResponse", "kill-switch-response.json"),
+        ("MissionCreatedPayload", "event-mission-created.json"),
+        ("MissionStatusChangedPayload", "event-mission-status-changed.json"),
+        ("KillSwitchActivatedPayload", "event-kill-switch.json"),
     ],
 )
 def test_examples_validate(definition: str, filename: str) -> None:
     validate_definition(definition, load_example(filename))
+
+
+def test_mission_create_rejects_unknown_fields_and_bad_scope() -> None:
+    example = load_example("mission-create.json")
+    example["unexpected"] = True
+    with pytest.raises(ValidationError):
+        validate_definition("MissionCreateRequest", example)
+
+    example = load_example("mission-create.json")
+    example["scope"][0]["target_type"] = "mainframe"
+    with pytest.raises(ValidationError):
+        validate_definition("MissionCreateRequest", example)
+
+
+def test_kill_switch_mission_requires_mission_id() -> None:
+    with pytest.raises(ValidationError):
+        validate_definition("KillSwitchRequest", {"scope": "mission", "reason": "stop"})
+    validate_definition("KillSwitchRequest", {"scope": "all", "reason": "stop"})
+
+
+def test_mission_status_and_event_catalog_cover_lifecycle() -> None:
+    schema = load_schema()
+    definitions = schema["$defs"]
+    assert definitions["Mission"]["properties"]["status"]["$ref"] == "#/$defs/MissionStatus"
+    assert "mission.created" in definitions["EventType"]["enum"]
+    assert "mission.status_changed" in definitions["EventType"]["enum"]
+    assert "kill_switch.activated" in definitions["EventType"]["enum"]
+    assert definitions["MissionStatusChangedPayload"]["properties"]["to"]["$ref"] == (
+        "#/$defs/MissionStatus"
+    )
 
 
 def test_post_verdict_requires_attempt_id() -> None:
