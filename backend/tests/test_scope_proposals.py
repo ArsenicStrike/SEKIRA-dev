@@ -35,6 +35,12 @@ def _bearer(client: TestClient) -> dict[str, str]:
     return {"Authorization": f"Bearer {_login(client)['token']}"}
 
 
+def _reauth(client: TestClient, headers: dict[str, str]) -> str:
+    resp = client.post("/auth/reauth", json={"password": "correct-password"}, headers=headers)
+    assert resp.status_code == 200, f"reauth: {resp.status_code} {resp.text}"
+    return str(resp.json()["re_auth_token"])
+
+
 def _create_scoped_mission(client: TestClient) -> tuple[str, dict[str, str]]:
     """Create a mission and validate it to SCOPED (scope_version=0 active)."""
     headers = _bearer(client)
@@ -100,7 +106,7 @@ def test_create_proposal_writes_event_and_status(client: TestClient) -> None:
     assert resp.status_code in (200, 201, 202), f"create proposal: {resp.status_code} {resp.text}"
     data = resp.json()
     assert data["status"] == "PENDING"
-    assert data["requested_by"]["type"] == "leader"
+    assert data["requested_by"]["kind"] == "leader"
     assert data["base_scope_version"] == 0
 
     # Event scope.proposal.created written
@@ -139,7 +145,7 @@ def test_approve_bumps_scope_version_and_increments(client: TestClient) -> None:
 
     resp = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp.status_code == 200, f"approve: {resp.status_code} {resp.text}"
@@ -169,7 +175,7 @@ def test_approve_requires_auth(client: TestClient) -> None:
     # is not reached.
     resp = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": "bogus"},
     )
     assert resp.status_code in (401, 403), f"unauthed approve: {resp.status_code} {resp.text}"
     body = resp.json()
@@ -190,7 +196,7 @@ def test_reject_updates_status_no_scope_bump(client: TestClient) -> None:
 
     resp = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/reject",
-        json={"reason": "out of RoE"},
+        json={"reason": "out of RoE", "re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp.status_code == 200, f"reject: {resp.status_code} {resp.text}"
@@ -216,7 +222,7 @@ def test_approve_with_drifted_base_version_returns_409(client: TestClient) -> No
     pid1 = resp.json()["proposal_id"]
     client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid1}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
 
@@ -246,14 +252,14 @@ def test_double_approve_returns_409(client: TestClient) -> None:
 
     resp1 = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp1.status_code == 200
 
     resp2 = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp2.status_code == 409, f"double-approve: {resp2.status_code} {resp2.text}"
@@ -274,12 +280,12 @@ def test_approve_after_reject_returns_409(client: TestClient) -> None:
 
     client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/reject",
-        json={"reason": "no"},
+        json={"reason": "no", "re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     resp = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp.status_code == 409, f"approve-after-reject: {resp.status_code} {resp.text}"
@@ -299,7 +305,7 @@ def test_approve_makes_new_rule_active(client: TestClient) -> None:
     pid = resp.json()["proposal_id"]
     client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
 
@@ -329,7 +335,7 @@ def test_expired_proposal_cannot_be_approved(client: TestClient) -> None:
 
     resp = client.post(
         f"/api/v1/missions/{mission_id}/scope/proposals/{pid}/approve",
-        json={},
+        json={"re_auth_token": _reauth(client, headers)},
         headers=headers,
     )
     assert resp.status_code == 409, f"expired approve: {resp.status_code} {resp.text}"
@@ -354,7 +360,11 @@ def test_generic_approvals_decision_endpoint(client: TestClient) -> None:
 
     resp = client.post(
         f"/api/v1/approvals/{approval_id}/decision",
-        json={"decision": "approve", "reason": "ok"},
+        json={
+            "decision": "approve",
+            "reason": "ok",
+            "re_auth_token": _reauth(client, headers),
+        },
         headers=headers,
     )
     assert resp.status_code == 200, f"generic decision: {resp.status_code} {resp.text}"

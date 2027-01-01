@@ -100,3 +100,9 @@ class NotFoundError(SekiraDomainError):
 class VerificationRejected(SekiraDomainError):
     code = "POLICY_REJECTED"
     status_code = 422
+
+
+class PersistedStateConflict(StateConflictError):
+    """409 conflict whose side effects (expiry/invalidation) must be committed."""
+
+    persist = True

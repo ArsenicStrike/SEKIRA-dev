@@ -23,6 +23,7 @@ from sekira.app.config import Settings
 from sekira.platform.contracts.errors import UnauthenticatedError, make_envelope
 from sekira.platform.observability.request_id import current_request_id
 from sekira.platform.security import (
+    ReauthTokenStore,
     SessionRecord,
     SessionStore,
     build_bearer_token,
@@ -71,13 +72,27 @@ class _Body(BaseModel):
     password: str = ""
 
 
+class _ReauthCheckBody(BaseModel):
+    re_auth_token: str = ""
+
+
+def _resolve_session(request: Request, session_store: SessionStore) -> SessionRecord | None:
+    authorization = request.headers.get("Authorization", "")
+    if authorization.startswith(BEARER_PREFIX):
+        return session_store.get_by_token(authorization[len(BEARER_PREFIX) :].strip())
+    session_cookie = request.cookies.get(SESSION_COOKIE, "")
+    if session_cookie:
+        return session_store.get(session_cookie)
+    return None
+
+
 def create_auth_router(
     settings: Settings,
     session_store: SessionStore,
-    reauth_store: InMemoryReauthStore | None = None,
+    reauth_store: ReauthTokenStore | None = None,
 ) -> APIRouter:
     cfg = settings
-    _reauth_store = reauth_store or InMemoryReauthStore()
+    _reauth_store: ReauthTokenStore = reauth_store or InMemoryReauthStore()
     router = APIRouter(tags=["auth"])
 
     # ------------------------------------------------------------------ login
@@ -91,7 +106,7 @@ def create_auth_router(
         leader_id = f"leader_{cfg.leader_username}"
         now = _now()
         expires = now + timedelta(seconds=cfg.session_ttl_seconds)
-        token = build_bearer_token(cfg.session_secret.get_secret_value(), leader_id)
+        token = build_bearer_token(cfg.session_secret.get_secret_value(), leader_id, session_id)
         csrf = build_csrf_token(cfg.session_secret.get_secret_value(), session_id)
         session_store.create(
             SessionRecord(
@@ -153,12 +168,10 @@ def create_auth_router(
                 "invalid Leader credentials", {"reason": "reauth_bad_password"}
             )
         # re-auth is a step-up: requires an active session (cookie or bearer)
-        session_cookie = request.cookies.get(SESSION_COOKIE, "")
-        bearer = request.headers.get("Authorization", "")
-        if not session_cookie and not bearer.startswith(BEARER_PREFIX):
+        record = _resolve_session(request, session_store)
+        if record is None:
             raise UnauthenticatedError("re-auth requires an active session")
-
-        leader_id = f"leader_{cfg.leader_username}"
+        leader_id = record.leader_id
         token = build_reauth_token(
             cfg.session_secret.get_secret_value(),
             leader_id,
@@ -175,10 +188,12 @@ def create_auth_router(
 
     # ----------------------------------------------------------- reauth check
 
-    @router.get("/auth/reauth/check")
-    async def reauth_check(token: str = "") -> Any:
-        leader_id = f"leader_{cfg.leader_username}"
-        valid = _reauth_store.consume(token, leader_id)
+    @router.post("/auth/reauth/check")
+    async def reauth_check(request: Request, body: _ReauthCheckBody) -> Any:
+        record = _resolve_session(request, session_store)
+        if record is None:
+            raise UnauthenticatedError("reauth check requires an active session")
+        valid = _reauth_store.consume(body.re_auth_token, record.leader_id)
         return {"valid": valid}
 
     # ------------------------------------------------- require_auth (P1 #33)

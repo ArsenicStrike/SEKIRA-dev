@@ -47,6 +47,9 @@ def test_schema_is_valid_and_loadable() -> None:
         ("AuthSessionResponse", "auth-session-response.json"),
         ("ReauthRequest", "reauth-request.json"),
         ("ReauthResponse", "reauth-response.json"),
+        ("Approval", "approval.json"),
+        ("ApprovalDecisionRequest", "approval-decision-request.json"),
+        ("ApprovalEventPayload", "event-approval-decided.json"),
     ],
 )
 def test_examples_validate(definition: str, filename: str) -> None:

@@ -165,8 +165,15 @@ class ApprovalRow(Base):
             "status IN ('PENDING','DECIDED','EXPIRED','INVALIDATED')",
             name="ck_approvals_status",
         ),
+        CheckConstraint("state_version >= 0", name="ck_approvals_state_version"),
         Index("ix_approvals_mission_id", "mission_id"),
         Index("ix_approvals_proposal_id", "proposal_id"),
+        Index(
+            "ix_approvals_mission_subject",
+            "mission_id",
+            "subject_type",
+            "subject_id",
+        ),
         UniqueConstraint("approval_id", name="uq_approvals_approval_id"),
     )
 
@@ -177,10 +184,17 @@ class ApprovalRow(Base):
         nullable=False,
     )
     subject_type: Mapped[str] = mapped_column(String(32), nullable=False, default="scope_proposal")
+    subject_id: Mapped[str] = mapped_column(String(128), nullable=False)
     proposal_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
-    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)  # approve/reject
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)  # approve/deny
+    action_fingerprint: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    risk_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    requested_by: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1860,6 +1860,201 @@
         }
       }
     },
+    "Approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "mission_id",
+        "subject_type",
+        "subject_id",
+        "status",
+        "decision",
+        "action_fingerprint",
+        "risk_class",
+        "state_version",
+        "requested_by",
+        "requested_at",
+        "decided_by",
+        "decided_at",
+        "consumed_at",
+        "reason",
+        "expires_at"
+      ],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "subject_type": {
+          "$ref": "#/$defs/ApprovalSubjectType"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/ApprovalStatus"
+        },
+        "decision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "action_fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "risk_class": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "critical",
+            null
+          ]
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "requested_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "consumed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "ApprovalDecisionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision"
+      ],
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "re_auth_token": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ApprovalEventPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_id",
+        "mission_id",
+        "subject_type",
+        "subject_id",
+        "decision",
+        "actor",
+        "reason",
+        "consumed_at",
+        "state_version"
+      ],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "subject_type": {
+          "$ref": "#/$defs/ApprovalSubjectType"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "decision": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "consumed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "Action": {
       "type": "object",
       "additionalProperties": true,

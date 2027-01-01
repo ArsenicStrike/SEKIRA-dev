@@ -63,7 +63,7 @@ def test_publisher_publishes_unpublished_events_to_redis(
             type="mission.created",
             payload={"mission_id": mid},
             state_version=0,
-            actor={"type": "leader", "id": "leader_1"},
+            actor={"kind": "leader", "id": "leader_1"},
             correlation_id=new_id("corr"),
         )
         append_event(
@@ -72,7 +72,7 @@ def test_publisher_publishes_unpublished_events_to_redis(
             type="mission.status_changed",
             payload={"from": "DRAFT", "to": "SCOPED"},
             state_version=1,
-            actor={"type": "leader", "id": "leader_1"},
+            actor={"kind": "leader", "id": "leader_1"},
             correlation_id=new_id("corr"),
         )
 
@@ -95,7 +95,7 @@ def test_publisher_is_idempotent_on_republish(database: Database, fake_redis: Fa
             type="mission.created",
             payload={},
             state_version=0,
-            actor={"type": "leader", "id": "leader_1"},
+            actor={"kind": "leader", "id": "leader_1"},
             correlation_id=new_id("corr"),
         )
 
@@ -133,7 +133,7 @@ def test_publisher_records_redis_failure_without_losing_events(
             type="mission.created",
             payload={},
             state_version=0,
-            actor={"type": "leader", "id": "leader_1"},
+            actor={"kind": "leader", "id": "leader_1"},
             correlation_id=new_id("corr"),
         )
 
@@ -200,7 +200,7 @@ def test_ws_gateway_replay_since_seq_from_event_log(database: Database) -> None:
                 type=etype,
                 payload={"i": i},
                 state_version=i + 1,
-                actor={"type": "leader", "id": "leader_1"},
+                actor={"kind": "leader", "id": "leader_1"},
                 correlation_id=new_id("corr"),
             )
 

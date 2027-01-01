@@ -1,0 +1,14 @@
+{
+  "approval_id": "apr_1",
+  "mission_id": "mis_1",
+  "subject_type": "scope_proposal",
+  "subject_id": "prop_1",
+  "decision": "approve",
+  "actor": {
+    "kind": "leader",
+    "id": "leader_1"
+  },
+  "reason": "reviewed",
+  "consumed_at": "2026-01-01T10:05:00Z",
+  "state_version": 3
+}
