@@ -1,26 +1,33 @@
 /**
- * Mission List — reads mission summaries from the normalized store and
- * renders a table + "New Mission" entry. No direct fetch (AGENTS.md §2).
- *
- * ponytail: reads store once per render + subscribes for re-render;
- * upgrade path = a `useMissionSummaries()` hook when more components need it.
+ * Mission List — loads summaries via REST, renders a table + "New Mission"
+ * entry. No direct fetch in the component (AGENTS.md §2): uses the shared
+ * api client + normalized store.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+import { createApiClient } from "@/shared/api/client";
 import { useStore } from "@/shared/store/useStore";
 import type { MissionSummary } from "@/shared/contracts/generated";
 
-export default function MissionListPage() {
+import { listMissions } from "./api";
+
+const client = createApiClient();
+
+export function MissionListPage() {
   const store = useStore();
   const [snapshot, setSnapshot] = useState(() => store.getState());
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => store.subscribe((s) => setSnapshot(s)), [store]);
 
-  const missions = snapshot.missions;
-  const lastSeq = snapshot.lastSeq;
+  useEffect(() => {
+    listMissions(client)
+      .then((res) => res.items.forEach((m) => store.getState().upsertMission(m)))
+      .finally(() => setLoading(false));
+  }, [store]);
 
-  const list: MissionSummary[] = Object.values(missions).sort(
+  const list: MissionSummary[] = Object.values(snapshot.missions).sort(
     (a, b) => b.last_event_seq - a.last_event_seq,
   );
 
@@ -28,32 +35,25 @@ export default function MissionListPage() {
     <section aria-label="Missions" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
         <h1 style={{ color: "var(--sekira-light-1)" }}>Missions</h1>
-        <span style={{ color: "var(--sekira-light-4)", fontSize: "0.85rem" }}>
-          last_seq: {lastSeq}
-        </span>
         <Link
           to="/missions/new"
-          style={{
-            marginLeft: "auto",
-            color: "var(--sekira-red-1)",
-            textDecoration: "underline",
-          }}
+          style={{ marginLeft: "auto", color: "var(--sekira-red-1)", textDecoration: "underline" }}
         >
           New Mission
         </Link>
       </div>
 
-      {list.length === 0 ? (
+      {loading ? (
+        <p role="status" style={{ color: "var(--sekira-light-4)" }}>
+          Loading missions…
+        </p>
+      ) : list.length === 0 ? (
         <p style={{ color: "var(--sekira-light-3)" }}>
           Belum ada mission. Buat yang pertama lewat "New Mission".
         </p>
       ) : (
         <table
-          style={{
-            width: "100%",
-            borderCollapse: "collapse",
-            color: "var(--sekira-light-2)",
-          }}
+          style={{ width: "100%", borderCollapse: "collapse", color: "var(--sekira-light-2)" }}
         >
           <thead>
             <tr style={{ borderBottom: "1px solid var(--sekira-dark-3)", textAlign: "left" }}>
