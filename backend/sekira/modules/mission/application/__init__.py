@@ -12,7 +12,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from sekira.modules.mission.domain import MissionState, ScopeValidator
+from sekira.modules.mission.domain import (
+    MissionState,
+    ProposalState,
+    ScopeValidator,
+)
 from sekira.platform.contracts.errors import (
     NotFoundError,
     ScopeViolation,
@@ -20,7 +24,13 @@ from sekira.platform.contracts.errors import (
 )
 from sekira.platform.observability.request_id import current_request_id
 from sekira.platform.persistence import events, last_seq
-from sekira.platform.persistence.mission_models import MissionRow, ObjectiveRow, ScopeRuleRow
+from sekira.platform.persistence.mission_models import (
+    ApprovalRow,
+    MissionRow,
+    ObjectiveRow,
+    ScopeProposalRow,
+    ScopeRuleRow,
+)
 from sekira.platform.persistence.ulid import new_id
 
 
@@ -466,3 +476,434 @@ class MissionService:
             }
             for r in rows
         ]
+
+
+def _get_proposal(session: Session, mission_id: str, proposal_id: str) -> ScopeProposalRow:
+    row = session.get(ScopeProposalRow, proposal_id)
+    if row is None or row.mission_id != mission_id:
+        raise NotFoundError(f"scope proposal not found: {proposal_id}")
+    return row
+
+
+class ScopeService:
+    """Scope proposal + approval use cases (issue #32).
+
+    Single decision service: REST proposal paths and the generic
+    `/approvals/{id}/decision` path (#33) both call `decide_proposal` /
+    `approval_decision` — one transaction, no duplication.
+    """
+
+    def get_scope(self, session: Session, *, mission_id: str) -> dict[str, Any]:
+        row = _get_mission(session, mission_id)
+        rules = (
+            session.execute(
+                select(ScopeRuleRow).where(
+                    (ScopeRuleRow.mission_id == mission_id)
+                    & (ScopeRuleRow.scope_version == row.scope_version)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return {
+            "mission_id": mission_id,
+            "scope_version": row.scope_version,
+            "rules": [
+                {
+                    "scope_id": r.scope_id,
+                    "kind": r.kind,
+                    "target_type": r.target_type,
+                    "value": r.value,
+                    "ports": r.ports,
+                    "time_window": r.time_window,
+                    "rate_limit": r.rate_limit,
+                    "scope_version": r.scope_version,
+                }
+                for r in rules
+            ],
+        }
+
+    def list_proposals(
+        self, session: Session, *, mission_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        _get_mission(session, mission_id)
+        rows = (
+            session.execute(
+                select(ScopeProposalRow)
+                .where(ScopeProposalRow.mission_id == mission_id)
+                .order_by(ScopeProposalRow.created_at.desc())
+                .limit(limit)
+            )
+            .scalars()
+            .all()
+        )
+        return [self._proposal_view(r) for r in rows]
+
+    def list_approvals(
+        self, session: Session, *, mission_id: str, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        _get_mission(session, mission_id)
+        rows = (
+            session.execute(
+                select(ApprovalRow)
+                .where(ApprovalRow.mission_id == mission_id)
+                .order_by(ApprovalRow.created_at.desc())
+                .limit(limit)
+            )
+            .scalars()
+            .all()
+        )
+        return [self._approval_view(r) for r in rows]
+
+    def create_proposal(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        mission_id: str,
+        body: dict[str, Any],
+    ) -> dict[str, Any]:
+        mission = _get_mission(session, mission_id)
+
+        base_version = body.get("base_scope_version")
+        if base_version != mission.scope_version:
+            raise StateConflictError(
+                f"base_scope_version {base_version} != current "
+                f"scope_version {mission.scope_version}"
+            )
+
+        diff = body.get("diff")
+        if not isinstance(diff, list) or not diff:
+            raise ScopeViolation("proposal diff must be a non-empty list")
+        for op in diff:
+            if not isinstance(op, dict) or op.get("op") != "add":
+                raise ScopeViolation(f"unsupported diff op: {op}")
+            rule = op.get("rule")
+            if not isinstance(rule, dict):
+                raise ScopeViolation("diff op 'add' requires a 'rule' dict")
+
+        # Validate the full resulting rule set before accepting (fail-closed).
+        current_rules = self._active_rule_dicts(session, mission_id, mission.scope_version)
+        candidate = current_rules + [op["rule"] for op in diff]
+        try:
+            ScopeValidator.validate_rules(candidate)
+        except ScopeViolation:
+            raise
+        # A diff that shrinks below one allow rule is rejected by validator above.
+
+        now = _now()
+        expires_at_raw = body.get("expires_at")
+        proposal_id = new_id("prop")
+        approval_id = new_id("apr")
+        actor = _actor(leader_id, current_request_id())
+
+        session.add(
+            ScopeProposalRow(
+                proposal_id=proposal_id,
+                mission_id=mission_id,
+                base_scope_version=base_version,
+                diff=diff,
+                rationale=body.get("rationale"),
+                requested_by=actor,
+                status="PENDING",
+                approval_id=approval_id,
+                created_at=now,
+                updated_at=now,
+                expires_at=(
+                    datetime.fromisoformat(expires_at_raw)
+                    if isinstance(expires_at_raw, str)
+                    else None
+                ),
+            )
+        )
+        session.add(
+            ApprovalRow(
+                approval_id=approval_id,
+                mission_id=mission_id,
+                subject_type="scope_proposal",
+                proposal_id=proposal_id,
+                status="PENDING",
+                created_at=now,
+            )
+        )
+
+        new_version = mission.state_version + 1
+        mission.state_version = new_version
+        mission.updated_at = now
+        events.append_event(
+            session,
+            mission_id=mission_id,
+            type="scope.proposal.created",
+            payload={
+                "proposal_id": proposal_id,
+                "approval_id": approval_id,
+                "base_scope_version": base_version,
+                "state_version": new_version,
+            },
+            state_version=new_version,
+            actor=actor,
+            correlation_id=new_id("corr"),
+        )
+        mission.last_event_seq = last_seq(session, mission_id)
+        session.flush()
+        proposal_row = session.get(ScopeProposalRow, proposal_id)
+        if proposal_row is None:  # pragma: no cover — PK was just written
+            raise NotFoundError(f"proposal vanished after insert: {proposal_id}")
+        return self._proposal_view(proposal_row)
+
+    def decide_proposal(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        mission_id: str,
+        proposal_id: str,
+        approve: bool,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        mission = _get_mission(session, mission_id)
+        proposal = _get_proposal(session, mission_id, proposal_id)
+
+        if proposal.status != "PENDING":
+            raise StateConflictError(
+                f"proposal {proposal_id} is {proposal.status}; decision requires PENDING"
+            )
+        expired = proposal.expires_at is not None and proposal.expires_at < _now()
+        if proposal.base_scope_version != mission.scope_version or expired:
+            # Drift or expiry: mark EXPIRED atomically, reject the decision.
+            proposal.status = "EXPIRED"
+            proposal.updated_at = _now()
+            self._invalidate_proposal_approval(session, proposal)
+            events.append_event(
+                session,
+                mission_id=mission_id,
+                type="scope.proposal.expired",
+                payload={
+                    "proposal_id": proposal_id,
+                    "state_version": mission.state_version,
+                },
+                state_version=mission.state_version,
+                actor=_actor(leader_id, current_request_id()),
+                correlation_id=new_id("corr"),
+            )
+            raise StateConflictError("proposal expired: scope_version drift or past expires_at")
+
+        new_state = "APPROVED" if approve else "REJECTED"
+        ProposalState.transition(proposal.status, new_state)
+        now = _now()
+        decision = "approve" if approve else "reject"
+        approval = session.get(ApprovalRow, proposal.approval_id)
+        if approval is None:
+            raise StateConflictError(f"approval record missing for proposal {proposal_id}")
+        approval.status = "DECIDED"
+        approval.decision = decision
+        approval.reason = reason or None
+        approval.decided_by = leader_id
+        approval.decided_at = now
+
+        result: dict[str, Any]
+        if approve:
+            self._invalidate_pending_proposals(session, mission, leader_id, now)
+            new_scope_version = mission.scope_version + 1
+            self._apply_diff(session, mission, proposal, new_scope_version, now)
+            mission.scope_version = new_scope_version
+            result = {"scope_version": new_scope_version}
+        else:
+            result = {"scope_version": mission.scope_version}
+
+        proposal.status = new_state
+        proposal.decided_by = leader_id
+        proposal.decided_at = now
+        proposal.updated_at = now
+
+        mission.state_version += 1
+        mission.updated_at = now
+        events.append_event(
+            session,
+            mission_id=mission_id,
+            type="scope.proposal.decided",
+            payload={
+                "proposal_id": proposal_id,
+                "approval_id": proposal.approval_id,
+                "decision": decision,
+                "decided_by": leader_id,
+                **result,
+                "state_version": mission.state_version,
+            },
+            state_version=mission.state_version,
+            actor=_actor(leader_id, current_request_id()),
+            correlation_id=new_id("corr"),
+        )
+        if approve:
+            events.append_event(
+                session,
+                mission_id=mission_id,
+                type="scope.changed",
+                payload={
+                    "scope_version": new_scope_version,
+                    "proposal_id": proposal_id,
+                    "state_version": mission.state_version,
+                },
+                state_version=mission.state_version,
+                actor=_actor(leader_id, current_request_id()),
+                correlation_id=new_id("corr"),
+            )
+        mission.last_event_seq = last_seq(session, mission_id)
+        session.flush()
+        return {
+            "proposal_id": proposal_id,
+            "status": proposal.status,
+            "decided_by": leader_id,
+            "decided_at": now.isoformat(),
+            **result,
+        }
+
+    def approval_decision(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        approval_id: str,
+        decision: str,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """Generic decision path shared by REST + WS (issue #33).
+
+        Thin transport over the same atomic service as the proposal paths:
+        no duplicated transaction.
+        """
+        approval = session.get(ApprovalRow, approval_id)
+        if approval is None:
+            raise NotFoundError(f"approval not found: {approval_id}")
+        if decision not in ("approve", "reject", "deny"):
+            raise ScopeViolation(
+                f"decision must be 'approve' or 'reject' (or 'deny'), got {decision!r}"
+            )
+        # ponytail: subject_type=action decisions land in issue #33/#40;
+        # for now only scope_proposal decisions are supported here.
+        if approval.subject_type != "scope_proposal" or approval.proposal_id is None:
+            raise StateConflictError("action-subject approvals are decided via #33/#40")
+        return self.decide_proposal(
+            session,
+            leader_id=leader_id,
+            mission_id=approval.mission_id,
+            proposal_id=approval.proposal_id,
+            approve=decision == "approve",
+            reason=reason,
+        )
+
+    # ------------------------------------------------------------- helpers
+
+    @staticmethod
+    def _proposal_view(row: ScopeProposalRow) -> dict[str, Any]:
+        return {
+            "proposal_id": row.proposal_id,
+            "mission_id": row.mission_id,
+            "base_scope_version": row.base_scope_version,
+            "diff": row.diff,
+            "rationale": row.rationale,
+            "requested_by": row.requested_by,
+            "status": row.status,
+            "approval_id": row.approval_id,
+            "decided_by": row.decided_by,
+            "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+            "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+            "created_at": row.created_at.isoformat(),
+        }
+
+    @staticmethod
+    def _approval_view(row: ApprovalRow) -> dict[str, Any]:
+        return {
+            "approval_id": row.approval_id,
+            "mission_id": row.mission_id,
+            "subject_type": row.subject_type,
+            "proposal_id": row.proposal_id,
+            "status": row.status,
+            "decision": row.decision,
+            "reason": row.reason,
+            "decided_by": row.decided_by,
+            "decided_at": row.decided_at.isoformat() if row.decided_at else None,
+        }
+
+    @staticmethod
+    def _active_rule_dicts(
+        session: Session, mission_id: str, scope_version: int
+    ) -> list[dict[str, Any]]:
+        rows = (
+            session.execute(
+                select(ScopeRuleRow).where(
+                    (ScopeRuleRow.mission_id == mission_id)
+                    & (ScopeRuleRow.scope_version == scope_version)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            {
+                "scope_id": r.scope_id,
+                "kind": r.kind,
+                "target_type": r.target_type,
+                "value": r.value,
+                "ports": r.ports,
+                "time_window": r.time_window,
+                "rate_limit": r.rate_limit,
+            }
+            for r in rows
+        ]
+
+    def _apply_diff(
+        self,
+        session: Session,
+        mission: MissionRow,
+        proposal: ScopeProposalRow,
+        new_scope_version: int,
+        now: datetime,
+    ) -> None:
+        for op in proposal.diff:
+            rule = op["rule"]
+            session.add(
+                ScopeRuleRow(
+                    scope_id=rule.get("scope_id", new_id("scop")),
+                    mission_id=mission.mission_id,
+                    kind=rule["kind"],
+                    target_type=rule["target_type"],
+                    value=rule["value"],
+                    ports=rule.get("ports"),
+                    time_window=rule.get("time_window"),
+                    rate_limit=rule.get("rate_limit"),
+                    scope_version=new_scope_version,
+                    created_at=now,
+                )
+            )
+
+    def _invalidate_pending_proposals(
+        self,
+        session: Session,
+        mission: MissionRow,
+        leader_id: str,
+        now: datetime,
+    ) -> None:
+        """A scope_version change cancels all other PENDING proposals (doc §3 rule 4)."""
+        pending = (
+            session.execute(
+                select(ScopeProposalRow).where(
+                    (ScopeProposalRow.mission_id == mission.mission_id)
+                    & (ScopeProposalRow.status == "PENDING")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for prop in pending:
+            prop.status = "INVALIDATED"
+            prop.updated_at = now
+            self._invalidate_proposal_approval(session, prop)
+
+    @staticmethod
+    def _invalidate_proposal_approval(session: Session, proposal: ScopeProposalRow) -> None:
+        if not proposal.approval_id:
+            return
+        approval = session.get(ApprovalRow, proposal.approval_id)
+        if approval is not None and approval.status == "PENDING":
+            approval.status = "INVALIDATED"

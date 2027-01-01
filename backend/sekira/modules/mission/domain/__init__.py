@@ -166,3 +166,47 @@ class ScopeValidator:
         if not isinstance(exit_condition, dict):
             return False
         return exit_condition.get("kind") in ("fact", "evidence")
+
+
+# ---------------------------------------------------------------------------
+# Scope proposal / approval state machine (issue #32)
+# ---------------------------------------------------------------------------
+
+_PROPOSAL_TRANSITIONS: dict[str, frozenset[str]] = {
+    "PENDING": frozenset({"APPROVED", "REJECTED", "EXPIRED", "INVALIDATED"}),
+    "APPROVED": frozenset(),
+    "REJECTED": frozenset(),
+    "EXPIRED": frozenset(),
+    "INVALIDATED": frozenset(),
+}
+
+_APPROVAL_TRANSITIONS: dict[str, frozenset[str]] = {
+    "PENDING": frozenset({"DECIDED", "EXPIRED", "INVALIDATED"}),
+    "DECIDED": frozenset(),
+    "EXPIRED": frozenset(),
+    "INVALIDATED": frozenset(),
+}
+
+
+class ProposalState:
+    """Pure scope proposal state machine (issue #32)."""
+
+    @staticmethod
+    def transition(current: str, target: str) -> str:
+        if current not in _PROPOSAL_TRANSITIONS:
+            raise StateConflictError(f"unknown proposal state: {current}")
+        if target not in _PROPOSAL_TRANSITIONS.get(current, frozenset()):
+            raise StateConflictError(f"illegal proposal transition: {current} → {target}")
+        return target
+
+
+class ApprovalState:
+    """Pure approval state machine (issue #32)."""
+
+    @staticmethod
+    def transition(current: str, target: str) -> str:
+        if current not in _APPROVAL_TRANSITIONS:
+            raise StateConflictError(f"unknown approval state: {current}")
+        if target not in _APPROVAL_TRANSITIONS.get(current, frozenset()):
+            raise StateConflictError(f"illegal approval transition: {current} → {target}")
+        return target

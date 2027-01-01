@@ -148,7 +148,7 @@ def test_canonical_enums_match_docs() -> None:
         "VerdictPost": ["PASS", "UNKNOWN", "REJECT"],
         "ApprovalStatus": ["PENDING", "DECIDED", "EXPIRED", "INVALIDATED"],
         "ApprovalDecision": ["approve", "deny"],
-        "ScopeProposalStatus": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"],
+        "ScopeProposalStatus": ["PENDING", "APPROVED", "REJECTED", "EXPIRED", "INVALIDATED"],
         "ObservationStatus": ["INLINE", "SPILLED", "UNPARSED"],
         "FactStatus": ["observed", "verified", "disproven", "stale"],
         "GraphStatus": ["hypothesized", "observed", "verified", "disproven", "stale"],

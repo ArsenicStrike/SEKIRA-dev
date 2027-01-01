@@ -5,12 +5,13 @@ Framework-facing layer. Imports application + domain, never the reverse.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
-from sekira.modules.mission.application import MissionService
+from sekira.modules.mission.application import MissionService, ScopeService
+from sekira.platform.persistence.db import Database
 
 
 class AnyBody(BaseModel):
@@ -24,10 +25,11 @@ class AnyBody(BaseModel):
 
 def create_mission_router() -> APIRouter:
     service = MissionService()
+    scope_service = ScopeService()
     router = APIRouter(prefix="/api/v1", tags=["missions"])
 
-    def _db(request: Request):
-        return request.app.state.database
+    def _db(request: Request) -> Database:
+        return cast(Database, request.app.state.database)
 
     def _leader(request: Request) -> str:
         record = getattr(request.state, "session_record", None)
@@ -125,6 +127,82 @@ def create_mission_router() -> APIRouter:
         with db.transaction() as session:
             return service.abort(
                 session, mission_id=mission_id, leader_id=_leader(request), reason=reason
+            )
+
+    # -------------------------------------------------------- scope proposals
+
+    @router.get("/missions/{mission_id}/scope")
+    async def get_scope(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.session() as session:
+            return scope_service.get_scope(session, mission_id=mission_id)
+
+    @router.get("/missions/{mission_id}/scope/proposals")
+    async def list_scope_proposals(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.session() as session:
+            return {"proposals": scope_service.list_proposals(session, mission_id=mission_id)}
+
+    @router.post("/missions/{mission_id}/scope/proposals", status_code=201)
+    async def create_scope_proposal(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        body = await request.json()
+        with db.transaction() as session:
+            return scope_service.create_proposal(
+                session,
+                leader_id=_leader(request),
+                mission_id=mission_id,
+                body=body,
+            )
+
+    @router.post("/missions/{mission_id}/scope/proposals/{pid}/approve")
+    async def approve_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.transaction() as session:
+            return scope_service.decide_proposal(
+                session,
+                leader_id=_leader(request),
+                mission_id=mission_id,
+                proposal_id=pid,
+                approve=True,
+            )
+
+    @router.post("/missions/{mission_id}/scope/proposals/{pid}/reject")
+    async def reject_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
+        db = _db(request)
+        raw = await request.json()
+        reason = raw.get("reason", "") if raw else ""
+        with db.transaction() as session:
+            return scope_service.decide_proposal(
+                session,
+                leader_id=_leader(request),
+                mission_id=mission_id,
+                proposal_id=pid,
+                approve=False,
+                reason=reason,
+            )
+
+    # ---------------------------------------------------------------- approvals
+
+    @router.get("/missions/{mission_id}/approvals")
+    async def list_approvals(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.session() as session:
+            return {"approvals": scope_service.list_approvals(session, mission_id=mission_id)}
+
+    @router.post("/approvals/{approval_id}/decision")
+    async def approve_decision(request: Request, approval_id: str) -> dict[str, Any]:
+        db = _db(request)
+        raw = await request.json()
+        decision = raw.get("decision", "") if raw else ""
+        reason = raw.get("reason", "") if raw else ""
+        with db.transaction() as session:
+            return scope_service.approval_decision(
+                session,
+                leader_id=_leader(request),
+                approval_id=approval_id,
+                decision=decision,
+                reason=reason,
             )
 
     # -------------------------------------------------------------- kill switch

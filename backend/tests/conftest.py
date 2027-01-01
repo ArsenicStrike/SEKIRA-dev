@@ -74,7 +74,8 @@ def database(database_url: str) -> Iterator[Database]:
     with db.engine.begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE missions, objectives, scope_rules, events, outbox, "
+                "TRUNCATE missions, objectives, scope_rules, scope_proposals, "
+                "approvals, events, outbox, "
                 "idempotency_keys, leader_sessions, reauth_tokens "
                 "RESTART IDENTITY CASCADE"
             )

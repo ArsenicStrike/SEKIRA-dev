@@ -137,7 +137,7 @@
     },
     "ScopeProposalStatus": {
       "type": "string",
-      "enum": ["PENDING", "APPROVED", "REJECTED", "EXPIRED"]
+      "enum": ["PENDING", "APPROVED", "REJECTED", "EXPIRED", "INVALIDATED"]
     },
     "ObservationStatus": {
       "type": "string",
