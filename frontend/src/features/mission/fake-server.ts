@@ -144,21 +144,39 @@ export function createFakeServer(): FakeServer {
       const m = state.missions[missionId];
       if (!m) return jsonResponse(404, { error: { code: "NOT_FOUND", message: "mission not found", request_id: "req_404", retryable: false } });
 
+      // Mirror backend state machine (mission/application): validate requires
+      // DRAFT, commits to SCOPED unless dry_run; start requires SCOPED → RUNNING.
       if (method === "POST" && action === "validate") {
+        if (m.status !== "DRAFT") {
+          return jsonResponse(409, {
+            error: { code: "STATE_CONFLICT", message: `validate requires DRAFT, got ${m.status}`, request_id: "req_409", retryable: false },
+          });
+        }
+        const dryRun = Boolean((body as { dry_run?: unknown }).dry_run);
         const res: MissionValidateResponse = {
           mission_id: missionId,
           valid: true,
-          dry_run: true,
+          dry_run: dryRun,
           errors: [],
           mission: m,
           state_version: m.state_version,
         };
+        if (!dryRun) {
+          m.status = "SCOPED";
+          m.state_version += 1;
+          emit("mission.status_changed", missionId, { from: "DRAFT", to: "SCOPED", reason: "scope commit" });
+        }
         return jsonResponse(200, res);
       }
       if (method === "POST" && action === "start") {
+        if (m.status !== "SCOPED") {
+          return jsonResponse(409, {
+            error: { code: "STATE_CONFLICT", message: `start requires SCOPED, got ${m.status}`, request_id: "req_409", retryable: false },
+          });
+        }
         m.status = "RUNNING";
         m.state_version += 1;
-        emit("mission.status_changed", missionId, { from: "DRAFT", to: "RUNNING", reason: "leader start" });
+        emit("mission.status_changed", missionId, { from: "SCOPED", to: "RUNNING", reason: "leader start" });
         return jsonResponse(200, { mission: m, state_version: m.state_version, event_ids: [state.events.at(-1)?.event_id ?? ""] });
       }
       if (method === "POST" && action === "pause") {

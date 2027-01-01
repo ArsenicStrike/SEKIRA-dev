@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { createApiClient } from "@/shared/api/client";
+import { createApiClient, ApiError } from "@/shared/api/client";
 import { useStore } from "@/shared/store/useStore";
 import { createWsClient } from "@/shared/ws/client";
 import { createNativeTransport } from "@/shared/ws/transport";
@@ -38,6 +38,7 @@ export function MissionControlPage() {
   const [snapshot, setSnapshot] = useState(() => store.getState());
   const [modal, setModal] = useState<"pause" | "abort" | null>(null);
   const [cleanupNote, setCleanupNote] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const wsRef = useRef<ReturnType<typeof createWsClient> | null>(null);
 
   useEffect(() => store.subscribe((s) => setSnapshot(s)), [store]);
@@ -48,9 +49,7 @@ export function MissionControlPage() {
   useEffect(() => {
     if (!missionIdRef) return;
     getMissionState(client, missionIdRef)
-      .then((snap) => {
-        store.getState().applySnapshot(snap);
-      })
+      .then((snap) => store.getState().applySnapshot(snap))
       .catch(() => {
         // 404 on a created-but-unloaded mission; list will surface it
       });
@@ -63,27 +62,36 @@ export function MissionControlPage() {
 
   const applyEvent = useCallback(
     (ev: EventFields) => {
-      if (store.getState().needsSnapshot(ev)) {
-        // gap: resync via snapshot, then resume (frontend.md §4)
-        if (missionIdRef) {
-          getMissionState(client, missionIdRef).then((snap) =>
-            store.getState().applySnapshot(snap),
-          );
-        }
-        return;
-      }
       store.getState().applyEvent(ev);
-      // kill_switch.activated → surface cleanup status in the modal
+      // kill_switch.activated → surface cleanup status
       if (ev.type === "kill_switch.activated") {
-        setCleanupNote(`kill switch aktif (${(ev.payload as Record<string, unknown>).scope ?? "mission"}); cleanup selesai`);
+        const scope = (ev.payload as { scope?: unknown }).scope;
+        setCleanupNote(`kill switch aktif (${scope ?? "mission"}); cleanup selesai`);
       }
     },
-    [store, missionIdRef],
+    [store],
   );
 
-  // live WS stream for the current mission
-  useEffect(() => {
+  // gap → snapshot resync (frontend.md §4). The ws client SKIPS onEvent for
+  // gapped frames and fires onGap instead, so resync lives here, not in
+  // applyEvent.
+  const resyncFromSnapshot = useCallback(() => {
     if (!missionIdRef) return;
+    getMissionState(client, missionIdRef)
+      .then((snap) => store.getState().applySnapshot(snap))
+      .catch(() => {
+        // snapshot unavailable — next resync attempt will retry
+      });
+  }, [missionIdRef, store]);
+
+  // live WS stream for the current mission. On reconnect we re-instantiate
+  // transport + client from the CURRENT lastSeq (replay since_seq, §3.4).
+  // `reconnectRef` breaks the recursion without a lint-disable: it is
+  // assigned during render (ref write is a documented exception) and read
+  // only inside the socket close event.
+  const reconnect = useCallback(() => {
+    if (!missionIdRef) return;
+    wsRef.current?.dispose();
     const transport = createNativeTransport(
       `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/v1/missions/${missionIdRef}`,
     );
@@ -92,21 +100,31 @@ export function MissionControlPage() {
       sinceSeq: store.getState().lastSeq,
       onHello: () => store.getState().setConnectionStatus("live"),
       onEvent: applyEvent,
-      onReconnect: (_code, lastSeq) => {
+      onGap: resyncFromSnapshot,
+      onReconnect: () => {
         store.getState().setConnectionStatus("connecting");
-        // ponytail: immediate resubscribe; upgrade path = exponential
-        // backoff if reconnect storms become an issue.
-        void lastSeq;
+        // ponytail: immediate resubscribe from current store lastSeq;
+        // upgrade path = exponential backoff if reconnect storms matter.
+        reconnectRef.current();
       },
       onAuthError: () => store.getState().setConnectionStatus("offline"),
     });
     wsRef.current = ws;
     store.getState().setConnectionStatus("connecting");
+  }, [missionIdRef, applyEvent, resyncFromSnapshot, store]);
+
+  const reconnectRef = useRef<() => void>(reconnect);
+  // ponytail: ref-escape for recursive reconnect; upgrade path = backoff hook.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- ref-escape, ponytail
+    reconnectRef.current = reconnect;
+    reconnect();
     return () => {
-      ws.dispose();
+      wsRef.current?.dispose();
       wsRef.current = null;
+      store.getState().setConnectionStatus("offline");
     };
-  }, [missionIdRef, applyEvent, store]);
+  }, [reconnect, store]);
 
   const summary = missionId ? snapshot.missions[missionId] : undefined;
   const status: MissionStatus = summary?.status ?? "DRAFT";
@@ -116,31 +134,68 @@ export function MissionControlPage() {
     .sort((a, b) => a.seq - b.seq)
     .map((e) => e.event_id);
 
+  // stop-reason scoped to THIS mission, highest seq wins (not insertion order)
   const lastStatusReason = Object.values(snapshot.events)
-    .filter((e) => e.type === "mission.status_changed")
-    .at(-1);
-  const statusReason: string | null =
-    lastStatusReason ? ((lastStatusReason.payload as unknown as MissionStatusChangedPayload).reason ?? null) : null;
+    .filter((e) => e.type === "mission.status_changed" && (!missionId || e.mission_id === missionId))
+    .sort((a, b) => b.seq - a.seq)[0];
+  const statusReason: string | null = lastStatusReason
+    ? ((lastStatusReason.payload as unknown as MissionStatusChangedPayload).reason ?? null)
+    : null;
+
+  function showError(e: unknown) {
+    if (e instanceof ApiError) {
+      setActionError(`${e.code}: ${e.message}${e.requestId ? ` (request ${e.requestId})` : ""}`);
+    } else {
+      setActionError("Aksi gagal. Coba lagi.");
+    }
+  }
 
   async function handleStart() {
     if (!missionIdRef) return;
-    await validateMission(client, missionIdRef, { dry_run: true });
-    await startMission(client, missionIdRef);
-    const snap = await getMissionState(client, missionIdRef);
-    store.getState().applySnapshot(snap);
+    setActionError(null);
+    try {
+      if (status === "DRAFT") {
+        // committing validate: DRAFT → SCOPED + commit event (api.md §2)
+        const vres = await validateMission(client, missionIdRef, {});
+        if (!vres.valid) {
+          setActionError(
+            vres.errors.map((e) => `${e.code}: ${e.message}`).join("; ") ||
+              "Validasi gagal tanpa detail",
+          );
+          return;
+        }
+      }
+      await startMission(client, missionIdRef);
+      const snap = await getMissionState(client, missionIdRef);
+      store.getState().applySnapshot(snap);
+    } catch (e) {
+      showError(e);
+    }
   }
 
   async function handlePause() {
     if (!missionIdRef) return;
-    await pauseMission(client, missionIdRef);
-    setModal(null);
+    setActionError(null);
+    try {
+      await pauseMission(client, missionIdRef);
+      setModal(null);
+    } catch (e) {
+      showError(e);
+    }
   }
 
   async function handleAbort() {
     if (!missionIdRef) return;
-    await abortMission(client, missionIdRef);
-    setModal(null);
-    // cleanupNote is set by the kill_switch.activated event
+    setActionError(null);
+    try {
+      await abortMission(client, missionIdRef);
+      const snap = await getMissionState(client, missionIdRef);
+      store.getState().applySnapshot(snap);
+      setModal(null);
+      // cleanup status also arrives live via kill_switch.activated event
+    } catch (e) {
+      showError(e);
+    }
   }
 
   return (
@@ -184,7 +239,7 @@ export function MissionControlPage() {
             <button
               type="button"
               onClick={() => setModal("abort")}
-              style={{ background: "var(--sekira-status-danger)", color: "white" }}
+              style={{ background: "var(--sekira-status-danger)", color: "var(--sekira-light-1)" }}
             >
               Abort
             </button>
@@ -194,14 +249,24 @@ export function MissionControlPage() {
           <button
             type="button"
             onClick={handleStart}
-            style={{ marginLeft: "auto", background: "var(--sekira-status-success)", color: "var(--sekira-dark-1)" }}
+            style={{
+              marginLeft: "auto",
+              background: "var(--sekira-status-success)",
+              color: "var(--sekira-dark-1)",
+            }}
           >
-            Validate + Start
+            {status === "DRAFT" ? "Validate + Start" : "Start"}
           </button>
         )}
       </header>
 
       <StopReasonBanner status={status} reason={statusReason} />
+
+      {actionError && (
+        <p role="alert" data-testid="action-error" style={{ color: "var(--sekira-status-danger)" }}>
+          {actionError}
+        </p>
+      )}
 
       {status === "DRAFT" && !missionId && (
         <MissionCreateForm client={client} onCreated={() => void 0} />
@@ -227,7 +292,9 @@ export function MissionControlPage() {
           onAbort={handleAbort}
           onClose={() => setModal(null)}
         >
-          {cleanupNote && <p style={{ color: "var(--sekira-status-info)" }}>{cleanupNote}</p>}
+          {cleanupNote && (
+            <p style={{ color: "var(--sekira-status-info)" }}>{cleanupNote}</p>
+          )}
         </PauseAbortModal>
       )}
     </section>
