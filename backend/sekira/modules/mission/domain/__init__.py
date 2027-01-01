@@ -8,7 +8,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from sekira.platform.contracts.errors import ScopeViolation, StateConflictError
+from sekira.platform.contracts.errors import (
+    BudgetExceededError,
+    InvalidRequestError,
+    ScopeViolation,
+    StateConflictError,
+)
 
 # ---------------------------------------------------------------------------
 # State machine
@@ -29,7 +34,7 @@ _ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
             "FAILED",
         }
     ),
-    "WAITING_APPROVAL": frozenset({"RUNNING", "ABORTING"}),
+    "WAITING_APPROVAL": frozenset({"RUNNING", "PAUSED", "ABORTING"}),
     "PAUSED": frozenset({"RUNNING", "ABORTING"}),
     "STUCK": frozenset({"RUNNING", "ABORTING"}),
     "ABORTING": frozenset({"ABORTED"}),
@@ -210,3 +215,163 @@ class ApprovalState:
         if target not in _APPROVAL_TRANSITIONS.get(current, frozenset()):
             raise StateConflictError(f"illegal approval transition: {current} → {target}")
         return target
+
+
+# ---------------------------------------------------------------------------
+# Guidance validation (issue #34)
+# ---------------------------------------------------------------------------
+
+_GUIDANCE_CONTENT_KEYS = frozenset(
+    {"summary", "hints", "constraints", "technique_ids", "objective_id"}
+)
+_GUIDANCE_REQUEST_KEYS = frozenset({"content", "applies_to"})
+_GUIDANCE_LIST_KEYS = ("hints", "constraints", "technique_ids")
+
+
+def _string_list(value: Any, field: str, *, required: bool = False) -> list[str]:
+    if value is None:
+        if required:
+            raise InvalidRequestError(f"guidance {field} is required")
+        return []
+    if not isinstance(value, list):
+        raise InvalidRequestError(f"guidance {field} must be a list of strings")
+    out: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip():
+            raise InvalidRequestError(f"guidance {field} items must be non-empty strings")
+        out.append(item.strip())
+    return out
+
+
+class GuidanceValidator:
+    """Pure structural validation for structured Leader guidance."""
+
+    @staticmethod
+    def validate(body: Any) -> tuple[dict[str, Any], list[str]]:
+        if not isinstance(body, dict):
+            raise InvalidRequestError("guidance body must be an object")
+        unknown = set(body) - _GUIDANCE_REQUEST_KEYS
+        if unknown:
+            raise InvalidRequestError(f"unknown guidance fields: {sorted(unknown)}")
+        content = body.get("content")
+        if not isinstance(content, dict):
+            raise InvalidRequestError("guidance content must be an object")
+        unknown_content = set(content) - _GUIDANCE_CONTENT_KEYS
+        if unknown_content:
+            raise InvalidRequestError(f"unknown guidance content fields: {sorted(unknown_content)}")
+        summary = content.get("summary")
+        if not isinstance(summary, str) or not summary.strip():
+            raise InvalidRequestError("guidance content.summary must be a non-empty string")
+        if len(summary) > 2000:
+            raise InvalidRequestError("guidance content.summary exceeds 2000 characters")
+        normalized: dict[str, Any] = {"summary": summary.strip()}
+        for key in _GUIDANCE_LIST_KEYS:
+            if key in content:
+                normalized[key] = _string_list(content[key], f"content.{key}")
+        objective_id = content.get("objective_id")
+        if objective_id is not None:
+            if not isinstance(objective_id, str) or not objective_id.strip():
+                raise InvalidRequestError("guidance content.objective_id must be a string or null")
+            normalized["objective_id"] = objective_id.strip()
+        applies_to = _string_list(body.get("applies_to"), "applies_to")
+        return normalized, applies_to
+
+
+# ---------------------------------------------------------------------------
+# Budget ledger validation (issue #34)
+# ---------------------------------------------------------------------------
+
+BUDGET_LIMIT_DEFAULTS: dict[str, int] = {
+    "max_turns": 100,
+    "max_time_seconds": 86_400,
+    "max_tokens": 1_000_000,
+    "max_actions": 1_000,
+    "max_sandboxes": 10,
+    "max_parallel": 4,
+}
+BUDGET_USAGE_KEYS = ("turns", "time_seconds", "tokens", "actions", "sandboxes")
+_LIMIT_TO_USAGE = {
+    "max_turns": "turns",
+    "max_time_seconds": "time_seconds",
+    "max_tokens": "tokens",
+    "max_actions": "actions",
+    "max_sandboxes": "sandboxes",
+}
+
+
+class BudgetValidator:
+    """Pure budget ledger checks: limits, non-negative deltas, capacity."""
+
+    @staticmethod
+    def normalize_limits(raw: Any) -> dict[str, int]:
+        if raw is None:
+            raw = {}
+        if not isinstance(raw, dict):
+            raise InvalidRequestError("budget must be an object")
+        unknown = set(raw) - set(BUDGET_LIMIT_DEFAULTS)
+        if unknown:
+            raise InvalidRequestError(f"unknown budget limit fields: {sorted(unknown)}")
+        limits = dict(BUDGET_LIMIT_DEFAULTS)
+        for key, value in raw.items():
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise InvalidRequestError(f"budget {key} must be a positive integer")
+            if key == "max_parallel" and value > 32:
+                raise InvalidRequestError("budget max_parallel must be <= 32")
+            limits[key] = value
+        return limits
+
+    @staticmethod
+    def validate_delta(raw: Any) -> dict[str, int]:
+        if not isinstance(raw, dict):
+            raise InvalidRequestError("budget usage must be an object")
+        unknown = set(raw) - set(BUDGET_USAGE_KEYS)
+        if unknown:
+            raise InvalidRequestError(f"unknown budget usage fields: {sorted(unknown)}")
+        delta: dict[str, int] = {key: 0 for key in BUDGET_USAGE_KEYS}
+        for key, value in raw.items():
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise InvalidRequestError(f"budget usage {key} must be an integer")
+            if value < 0:
+                raise InvalidRequestError(f"budget usage {key} cannot be negative")
+            delta[key] = value
+        return delta
+
+    @staticmethod
+    def zero_usage() -> dict[str, int]:
+        return {key: 0 for key in BUDGET_USAGE_KEYS}
+
+    @staticmethod
+    def add_usage(used: dict[str, int], delta: dict[str, int]) -> dict[str, int]:
+        return {key: int(used.get(key, 0)) + delta.get(key, 0) for key in BUDGET_USAGE_KEYS}
+
+    @staticmethod
+    def remaining(limits: dict[str, int], used: dict[str, int]) -> dict[str, int]:
+        return {
+            usage_key: int(limits[limit_key]) - int(used.get(usage_key, 0))
+            for limit_key, usage_key in _LIMIT_TO_USAGE.items()
+        }
+
+    @staticmethod
+    def stop_reasons(limits: dict[str, int], used: dict[str, int]) -> list[str]:
+        reasons: list[str] = []
+        for limit_key, usage_key in _LIMIT_TO_USAGE.items():
+            if int(used.get(usage_key, 0)) >= int(limits[limit_key]):
+                reasons.append(f"{usage_key}_exhausted")
+        return reasons
+
+    @staticmethod
+    def check_capacity(
+        limits: dict[str, int], used: dict[str, int], delta: dict[str, int]
+    ) -> dict[str, int]:
+        new_used = BudgetValidator.add_usage(used, delta)
+        exceeded = [
+            usage_key
+            for limit_key, usage_key in _LIMIT_TO_USAGE.items()
+            if new_used[usage_key] > int(limits[limit_key])
+        ]
+        if exceeded:
+            raise BudgetExceededError(
+                f"budget exceeded: {', '.join(exceeded)}",
+                {"exceeded": exceeded},
+            )
+        return new_used

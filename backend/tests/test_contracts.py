@@ -50,6 +50,11 @@ def test_schema_is_valid_and_loadable() -> None:
         ("Approval", "approval.json"),
         ("ApprovalDecisionRequest", "approval-decision-request.json"),
         ("ApprovalEventPayload", "event-approval-decided.json"),
+        ("GuidanceCreateRequest", "guidance-create-request.json"),
+        ("Guidance", "guidance.json"),
+        ("BudgetLedger", "budget-ledger.json"),
+        ("GuidanceRecordedPayload", "event-guidance-recorded.json"),
+        ("BudgetUpdatedPayload", "event-budget-updated.json"),
     ],
 )
 def test_examples_validate(definition: str, filename: str) -> None:

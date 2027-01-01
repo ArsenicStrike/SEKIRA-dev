@@ -198,3 +198,54 @@ class ApprovalRow(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GuidanceRow(Base):
+    """Structured Leader guidance; context only, never bypasses verifier/scope."""
+
+    __tablename__ = "guidance"
+    __table_args__ = (
+        CheckConstraint("state_version >= 0", name="ck_guidance_state_version"),
+        Index("ix_guidance_mission_id", "mission_id"),
+        Index("ix_guidance_mission_created", "mission_id", "created_at"),
+    )
+
+    guidance_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_guidance_mission_id_missions"),
+        nullable=False,
+    )
+    actor: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    applies_to: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BudgetLedgerRow(Base):
+    """Transactional mission budget ledger (limits vs used, non-negative)."""
+
+    __tablename__ = "budget_ledgers"
+    __table_args__ = (
+        CheckConstraint("used_turns >= 0", name="ck_budget_used_turns_non_negative"),
+        CheckConstraint("used_time_seconds >= 0", name="ck_budget_used_time_non_negative"),
+        CheckConstraint("used_tokens >= 0", name="ck_budget_used_tokens_non_negative"),
+        CheckConstraint("used_actions >= 0", name="ck_budget_used_actions_non_negative"),
+        CheckConstraint("used_sandboxes >= 0", name="ck_budget_used_sandboxes_non_negative"),
+        UniqueConstraint("mission_id", name="uq_budget_ledgers_mission_id"),
+    )
+
+    budget_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_budget_ledgers_mission_id_missions"),
+        nullable=False,
+    )
+    limits: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    used_turns: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    used_time_seconds: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    used_tokens: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    used_actions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    used_sandboxes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

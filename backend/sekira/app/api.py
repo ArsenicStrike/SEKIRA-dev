@@ -13,7 +13,12 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from sekira.app.auth import InMemoryReauthStore
-from sekira.modules.mission.application import MissionService, ScopeService
+from sekira.modules.mission.application import (
+    BudgetService,
+    GuidanceService,
+    MissionService,
+    ScopeService,
+)
 from sekira.platform.contracts.errors import PersistedStateConflict, StepUpRequiredError
 from sekira.platform.persistence.db import Database
 from sekira.platform.security import ReauthTokenStore
@@ -47,6 +52,8 @@ def _run_decision(db: Database, operation: Callable[[Session], dict[str, Any]]) 
 def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRouter:
     service = MissionService()
     scope_service = ScopeService()
+    guidance_service = GuidanceService()
+    budget_service = BudgetService()
     _reauth_store: ReauthTokenStore = reauth_store or InMemoryReauthStore()
     router = APIRouter(prefix="/api/v1", tags=["missions"])
 
@@ -159,6 +166,34 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
         db = _db(request)
         with db.transaction() as session:
             return service.resume(session, mission_id=mission_id, leader_id=_leader(request))
+
+    # ------------------------------------------------------------------ guidance
+
+    @router.post("/missions/{mission_id}/guidance", status_code=201)
+    async def record_guidance(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        raw = await _body(request)
+        with db.transaction() as session:
+            return guidance_service.record(
+                session,
+                leader_id=_leader(request),
+                mission_id=mission_id,
+                body=raw,
+            )
+
+    @router.get("/missions/{mission_id}/guidance")
+    async def list_guidance(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.session() as session:
+            return {"guidance": guidance_service.list_guidance(session, mission_id=mission_id)}
+
+    # -------------------------------------------------------------------- budget
+
+    @router.get("/missions/{mission_id}/budget")
+    async def get_budget(request: Request, mission_id: str) -> dict[str, Any]:
+        db = _db(request)
+        with db.session() as session:
+            return budget_service.get_budget(session, mission_id=mission_id)
 
     # ------------------------------------------------------------------- abort
 

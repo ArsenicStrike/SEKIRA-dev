@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 
 from sekira.modules.mission.domain import (
     ApprovalState,
+    BudgetValidator,
+    GuidanceValidator,
     MissionState,
     ProposalState,
     ScopeValidator,
@@ -28,6 +30,8 @@ from sekira.platform.observability.request_id import current_request_id
 from sekira.platform.persistence import events, last_seq
 from sekira.platform.persistence.mission_models import (
     ApprovalRow,
+    BudgetLedgerRow,
+    GuidanceRow,
     MissionRow,
     ObjectiveRow,
     ScopeProposalRow,
@@ -242,6 +246,7 @@ class MissionService:
             raise ScopeViolation("scope must contain at least one rule")
         ScopeValidator.validate_rules(scope_rules)
 
+        budget_limits = BudgetValidator.normalize_limits(body.get("budget"))
         mission_id = new_id("mis")
         now = _now()
         mission = MissionRow(
@@ -253,7 +258,7 @@ class MissionService:
             state_version=0,
             scope_version=0,
             roe=body.get("roe", {}),
-            budget=body.get("budget", {}),
+            budget=budget_limits,
             profile=body.get("profile", "coverage"),
             seed=body.get("seed", 0),
             attack_version=body.get("attack_version", "v20"),
@@ -262,6 +267,19 @@ class MissionService:
             updated_at=now,
         )
         session.add(mission)
+        session.flush()
+        budget_row = BudgetLedgerRow(
+            budget_id=new_id("bud"),
+            mission_id=mission_id,
+            limits=budget_limits,
+            used_turns=0,
+            used_time_seconds=0,
+            used_tokens=0,
+            used_actions=0,
+            used_sandboxes=0,
+            updated_at=now,
+        )
+        session.add(budget_row)
 
         if objective:
             session.add(
@@ -304,6 +322,23 @@ class MissionService:
                 "mission_id": mission_id,
                 "name": mission.name,
                 "status": "DRAFT",
+            },
+            state_version=0,
+            actor=_actor(leader_id, current_request_id()),
+            correlation_id=new_id("corr"),
+        )
+        events.append_event(
+            session,
+            mission_id=mission_id,
+            type="budget.updated",
+            payload={
+                "budget_id": budget_row.budget_id,
+                "mission_id": mission_id,
+                "limits": budget_limits,
+                "used": BudgetValidator.zero_usage(),
+                "delta": BudgetValidator.zero_usage(),
+                "reason": "mission_created",
+                "state_version": 0,
             },
             state_version=0,
             actor=_actor(leader_id, current_request_id()),
@@ -442,6 +477,7 @@ class MissionService:
             to_status="PAUSED",
             new_state_version=new_version,
             leader_id=leader_id,
+            extra_payload={"pause_requested": True, "effective": "turn_boundary"},
         )
         row.last_event_seq = last_seq(session, mission_id)
         return {"mission_id": mission_id, "status": "PAUSED", "state_version": new_version}
@@ -454,6 +490,10 @@ class MissionService:
         leader_id: str,
     ) -> dict[str, Any]:
         row = _get_mission(session, mission_id)
+        if row.status == "STUCK":
+            raise StateConflictError(
+                "STUCK can only transition to RUNNING via valid Leader guidance"
+            )
         MissionState.transition(row.status, "RUNNING")
         new_version = row.state_version + 1
         _append_status_event(
@@ -463,9 +503,34 @@ class MissionService:
             to_status="RUNNING",
             new_state_version=new_version,
             leader_id=leader_id,
+            extra_payload={"resume_requested": True},
         )
         row.last_event_seq = last_seq(session, mission_id)
         return {"mission_id": mission_id, "status": "RUNNING", "state_version": new_version}
+
+    def mark_stuck(
+        self,
+        session: Session,
+        *,
+        mission_id: str,
+        leader_id: str,
+        reason: str = "stagnation",
+    ) -> dict[str, Any]:
+        """Internal loop hook: RUNNING → STUCK with recorded reason."""
+        row = _get_mission(session, mission_id)
+        MissionState.transition(row.status, "STUCK")
+        new_version = row.state_version + 1
+        _append_status_event(
+            session,
+            mission_id=mission_id,
+            from_status=row.status,
+            to_status="STUCK",
+            new_state_version=new_version,
+            leader_id=leader_id,
+            extra_payload={"reason": reason},
+        )
+        row.last_event_seq = last_seq(session, mission_id)
+        return {"mission_id": mission_id, "status": "STUCK", "state_version": new_version}
 
     def abort(
         self,
@@ -593,6 +658,215 @@ class MissionService:
             }
             for r in rows
         ]
+
+
+class GuidanceService:
+    """Record structured Leader guidance (context only; never bypasses verifier/scope)."""
+
+    @staticmethod
+    def _view(row: GuidanceRow) -> dict[str, Any]:
+        return {
+            "guidance_id": row.guidance_id,
+            "mission_id": row.mission_id,
+            "actor": row.actor,
+            "content": row.content,
+            "applies_to": row.applies_to,
+            "state_version": row.state_version,
+            "created_at": row.created_at.isoformat(),
+        }
+
+    def record(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        mission_id: str,
+        body: dict[str, Any],
+    ) -> dict[str, Any]:
+        mission = _get_mission(session, mission_id)
+        if mission.status in ("DRAFT", "ABORTING", "COMPLETED", "FAILED", "ABORTED"):
+            raise StateConflictError(f"guidance not allowed while mission is {mission.status}")
+        content, applies_to = GuidanceValidator.validate(body)
+        now = _now()
+        actor = _actor(leader_id, current_request_id())
+        guidance_id = new_id("guid")
+        from_status = mission.status
+        to_status = "RUNNING" if from_status == "STUCK" else from_status
+        new_version = mission.state_version + 1
+        row = GuidanceRow(
+            guidance_id=guidance_id,
+            mission_id=mission_id,
+            actor=actor,
+            content=content,
+            applies_to=applies_to,
+            state_version=new_version,
+            created_at=now,
+        )
+        session.add(row)
+        events.append_event(
+            session,
+            mission_id=mission_id,
+            type="guidance.recorded",
+            payload={
+                "guidance_id": guidance_id,
+                "mission_id": mission_id,
+                "actor": actor,
+                "content": content,
+                "applies_to": applies_to,
+                "status_before": from_status,
+                "status_after": to_status,
+                "state_version": new_version,
+            },
+            state_version=new_version,
+            actor=actor,
+            correlation_id=new_id("corr"),
+        )
+        if from_status == "STUCK":
+            _append_status_event(
+                session,
+                mission_id=mission_id,
+                from_status=from_status,
+                to_status="RUNNING",
+                new_state_version=new_version,
+                leader_id=leader_id,
+                extra_payload={"cause": "guidance", "guidance_id": guidance_id},
+            )
+        else:
+            mission.state_version = new_version
+            mission.updated_at = now
+            _invalidate_pending_approvals(
+                session,
+                mission_id=mission_id,
+                state_version=new_version,
+                leader_id=leader_id,
+                reason="guidance recorded: mission state changed",
+            )
+        mission.last_event_seq = last_seq(session, mission_id)
+        session.flush()
+        return self._view(row)
+
+    def list_guidance(self, session: Session, *, mission_id: str) -> list[dict[str, Any]]:
+        _get_mission(session, mission_id)
+        rows = (
+            session.execute(
+                select(GuidanceRow)
+                .where(GuidanceRow.mission_id == mission_id)
+                .order_by(GuidanceRow.created_at, GuidanceRow.guidance_id)
+            )
+            .scalars()
+            .all()
+        )
+        return [self._view(row) for row in rows]
+
+
+class BudgetService:
+    """Transactional budget ledger read/usage + stop-signal evaluation."""
+
+    @staticmethod
+    def _used(row: BudgetLedgerRow) -> dict[str, int]:
+        return {
+            "turns": row.used_turns,
+            "time_seconds": row.used_time_seconds,
+            "tokens": row.used_tokens,
+            "actions": row.used_actions,
+            "sandboxes": row.used_sandboxes,
+        }
+
+    @classmethod
+    def _view(cls, row: BudgetLedgerRow) -> dict[str, Any]:
+        used = cls._used(row)
+        limits = dict(row.limits)
+        reasons = BudgetValidator.stop_reasons(limits, used)
+        return {
+            "budget_id": row.budget_id,
+            "mission_id": row.mission_id,
+            "limits": limits,
+            "used": used,
+            "remaining": BudgetValidator.remaining(limits, used),
+            "exhausted": bool(reasons),
+            "exhausted_limits": reasons,
+            "updated_at": row.updated_at.isoformat(),
+        }
+
+    def _get(self, session: Session, mission_id: str) -> BudgetLedgerRow:
+        _get_mission(session, mission_id)
+        row = (
+            session.execute(select(BudgetLedgerRow).where(BudgetLedgerRow.mission_id == mission_id))
+            .scalars()
+            .first()
+        )
+        if row is None:
+            raise NotFoundError(f"budget ledger not found: {mission_id}")
+        return row
+
+    def get_budget(self, session: Session, *, mission_id: str) -> dict[str, Any]:
+        return self._view(self._get(session, mission_id))
+
+    def record_usage(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        mission_id: str,
+        usage: dict[str, Any],
+        reason: str = "",
+    ) -> dict[str, Any]:
+        mission = _get_mission(session, mission_id)
+        delta = BudgetValidator.validate_delta(usage)
+        row = (
+            session.execute(
+                select(BudgetLedgerRow)
+                .where(BudgetLedgerRow.mission_id == mission_id)
+                .with_for_update()
+            )
+            .scalars()
+            .first()
+        )
+        if row is None:
+            raise NotFoundError(f"budget ledger not found: {mission_id}")
+        current = self._used(row)
+        new_used = BudgetValidator.check_capacity(row.limits, current, delta)
+        now = _now()
+        row.used_turns = new_used["turns"]
+        row.used_time_seconds = new_used["time_seconds"]
+        row.used_tokens = new_used["tokens"]
+        row.used_actions = new_used["actions"]
+        row.used_sandboxes = new_used["sandboxes"]
+        row.updated_at = now
+        new_version = mission.state_version + 1
+        mission.state_version = new_version
+        mission.updated_at = now
+        actor = _actor(leader_id, current_request_id())
+        events.append_event(
+            session,
+            mission_id=mission_id,
+            type="budget.updated",
+            payload={
+                "budget_id": row.budget_id,
+                "mission_id": mission_id,
+                "limits": dict(row.limits),
+                "used": new_used,
+                "delta": delta,
+                "reason": reason,
+                "state_version": new_version,
+            },
+            state_version=new_version,
+            actor=actor,
+            correlation_id=new_id("corr"),
+        )
+        _invalidate_pending_approvals(
+            session,
+            mission_id=mission_id,
+            state_version=new_version,
+            leader_id=leader_id,
+            reason="budget usage changed: mission state changed",
+        )
+        mission.last_event_seq = last_seq(session, mission_id)
+        session.flush()
+        return self._view(row)
+
+    def stop_decision(self, session: Session, *, mission_id: str) -> dict[str, Any]:
+        return self._view(self._get(session, mission_id))
 
 
 def _get_proposal(session: Session, mission_id: str, proposal_id: str) -> ScopeProposalRow:

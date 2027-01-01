@@ -1,0 +1,14 @@
+{
+  "content": {
+    "summary": "Focus on the staging host first",
+    "hints": [
+      "verify service banner"
+    ],
+    "constraints": [
+      "read-only reconnaissance"
+    ]
+  },
+  "applies_to": [
+    "objective:obj_1"
+  ]
+}
