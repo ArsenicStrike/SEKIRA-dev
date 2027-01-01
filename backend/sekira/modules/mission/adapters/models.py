@@ -6,6 +6,12 @@ this module re-exports for existing callers (tests, migration).
 
 from __future__ import annotations
 
-from sekira.platform.persistence.mission_models import MissionRow, ObjectiveRow, ScopeRuleRow
+from sekira.platform.persistence.mission_models import (
+    ApprovalRow,
+    MissionRow,
+    ObjectiveRow,
+    ScopeProposalRow,
+    ScopeRuleRow,
+)
 
-__all__ = ["MissionRow", "ObjectiveRow", "ScopeRuleRow"]
+__all__ = ["ApprovalRow", "MissionRow", "ObjectiveRow", "ScopeProposalRow", "ScopeRuleRow"]

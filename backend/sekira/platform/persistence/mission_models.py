@@ -119,3 +119,72 @@ class ScopeRuleRow(Base):
     rate_limit: Mapped[str | None] = mapped_column(String(64), nullable=True)
     scope_version: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ScopeProposalRow(Base):
+    """Usulan perubahan scope; agregat status usulan (data.md §2.1)."""
+
+    __tablename__ = "scope_proposals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING','APPROVED','REJECTED','EXPIRED','INVALIDATED')",
+            name="ck_scope_proposals_status",
+        ),
+        CheckConstraint("base_scope_version >= 0", name="ck_scope_proposals_base_version"),
+        Index("ix_scope_proposals_mission_id", "mission_id"),
+        Index("ix_scope_proposals_mission_status", "mission_id", "status"),
+        UniqueConstraint("mission_id", "proposal_id", name="uq_scope_proposals_mission_pid"),
+    )
+
+    proposal_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_scope_proposals_mission_id_missions"),
+        nullable=False,
+    )
+    base_scope_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    diff: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, default=list)
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    requested_by: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    approval_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ApprovalRow(Base):
+    """Catatan keputusan 1:1 untuk usulan; subject_type=scope_proposal (data.md §2.1)."""
+
+    __tablename__ = "approvals"
+    __table_args__ = (
+        CheckConstraint(
+            "subject_type IN ('action','scope_proposal')", name="ck_approvals_subject"
+        ),
+        CheckConstraint(
+            "status IN ('PENDING','DECIDED','EXPIRED','INVALIDATED')",
+            name="ck_approvals_status",
+        ),
+        Index("ix_approvals_mission_id", "mission_id"),
+        Index("ix_approvals_proposal_id", "proposal_id"),
+        UniqueConstraint("approval_id", name="uq_approvals_approval_id"),
+    )
+
+    approval_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    mission_id: Mapped[str] = mapped_column(
+        String(128),
+        ForeignKey("missions.mission_id", name="fk_approvals_mission_id_missions"),
+        nullable=False,
+    )
+    subject_type: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="scope_proposal"
+    )
+    proposal_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    decision: Mapped[str | None] = mapped_column(String(16), nullable=True)  # approve/reject
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
