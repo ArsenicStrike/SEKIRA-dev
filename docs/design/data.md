@@ -51,7 +51,7 @@ yatim). Jika penulisan artefak gagal, aksi fail-closed dan bukti tidak sah.
 | **Objective/Subgoal** | Hasil yang harus dibuktikan | `objective_id`, parent_id, exit condition, status, `evidence_refs` |
 | **ScopeRule** | Aturan allow/deny | `scope_id`, kind (`allow/deny`), target_type, value, ports, time_window, rate_limit, `scope_version` |
 | **ScopeProposal** | Usulan perubahan scope | `proposal_id`, `base_scope_version`, diff, rationale, `requested_by`, status, `approval_id`, `decided_by`, `decided_at`, `expires_at` |
-| **Guidance** | Arahan terstruktur Leader | `guidance_id`, actor, content, `applies_to`, `created_at` |
+| **Guidance** | Arahan terstruktur Leader | `guidance_id`, mission_id, actor, content (summary/hints/constraints/technique_ids/objective_id), `applies_to`, `state_version`, `created_at` |
 | **Plan** | Rencana yang dipertimbangkan | `plan_id`, version, parent, steps, dependencies, assumptions, valid_until, status, rationale; immutable per versi |
 | **Intent** | Niat spesifik agen | `intent_id`, type, target_refs, parent_intent, plan_id, rationale, expected_effect, constraints, status |
 | **Action** | Aksi konkret yang diusulkan | `action_id`, `kind` (`tool/control/query`), tool_id, parameters, target_ref, fingerprint, `intent_id`, `plan_id`, expected_effect, risk/approval class, status |
@@ -77,7 +77,7 @@ yatim). Jika penulisan artefak gagal, aksi fail-closed dan bukti tidak sah.
 | **Reward** | Penilaian kemajuan | `reward_id`, components (nama, nilai, sumber grounding), vector, scalar, evidence_refs, state_version, weights_profile |
 | **Reflection** | Pelajaran kegagalan | `reflection_id`, failure_type, what_went_wrong, corrective_principle, context_signature, trajectory_refs, applies_to, confidence, expires_at |
 | **Approval** | Persetujuan Leader | `approval_id`, subject_type (`action/scope_proposal`), subject_id, status, decision (`approve/deny`), action_fingerprint (nullable), risk_class (nullable, critical → step-up), state_version, requested_by, requested_at, decided_by, decided_at, consumed_at, reason, expires_at |
-| **BudgetLedger** | Pemakaian budget | `budget_id`, `mission_id`, limits, used, updated_at |
+| **BudgetLedger** | Pemakaian budget | `budget_id`, `mission_id`, limits, used (turns/time_seconds/tokens/actions/sandboxes), `remaining`, `exhausted`, `updated_at` |
 | **Report** | Laporan | `report_id`, version, state_version, sections, evidence_refs |
 | **Event** | Perubahan/sebab-akibat | `event_id`, seq, type, actor, causation_id, correlation_id, state_version, payload, prev_event_hash, event_hash |
 | **Summary** | Ringkasan memori proyeksi | `summary_id`, mission_id, scope (`mission/objective/episode`), content, source_event_ids, state_version, rebuildable |
@@ -249,8 +249,8 @@ Aturan lineage wajib:
 | --- | --- |
 | `mission.created`, `mission.status_changed` | mission, from/to, reason |
 | `scope.changed`, `scope.proposal.created`, `scope.proposal.decided`, `scope.proposal.expired` | `scope_version`, diff, actor, status |
-| `objective.updated`, `plan.versioned`, `intent.updated`, `hypothesis.updated`, `guidance.recorded` | status/versi/refs/guidance |
-| `turn.started`, `turn.finished`, `budget.updated` | turn_id, budget/limits/used, outcome |
+| `objective.updated`, `plan.versioned`, `intent.updated`, `hypothesis.updated`, `guidance.recorded` | status/versi/refs/guidance (guidance_id, actor, content, applies_to, status_before/after, state_version) |
+| `turn.started`, `turn.finished`, `budget.updated` | turn_id, budget/limits/used/delta/reason, outcome |
 | `action.proposed`, `action.status_changed`, `verification.completed` | action, from/to, phase, verdict, layer, code |
 | `approval.requested`, `approval.decided`, `approval.expired`, `approval.invalidated`, `approval.consumed` | approval_id, subject, decision, actor, reason, consumed_at |
 | `subtask.forked`, `subtask.joined` | subtask_id, branch_key, status, result_ref |

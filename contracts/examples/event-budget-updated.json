@@ -1,0 +1,28 @@
+{
+  "budget_id": "bud_1",
+  "mission_id": "mis_1",
+  "limits": {
+    "max_turns": 10,
+    "max_time_seconds": 600,
+    "max_tokens": 1000,
+    "max_actions": 20,
+    "max_sandboxes": 2,
+    "max_parallel": 1
+  },
+  "used": {
+    "turns": 0,
+    "time_seconds": 0,
+    "tokens": 0,
+    "actions": 0,
+    "sandboxes": 0
+  },
+  "delta": {
+    "turns": 0,
+    "time_seconds": 0,
+    "tokens": 0,
+    "actions": 0,
+    "sandboxes": 0
+  },
+  "reason": "mission_created",
+  "state_version": 0
+}

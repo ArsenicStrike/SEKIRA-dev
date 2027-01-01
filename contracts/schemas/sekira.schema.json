@@ -2055,6 +2055,272 @@
         }
       }
     },
+    "GuidanceContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "hints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 20
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 20
+        },
+        "technique_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 50
+        },
+        "objective_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GuidanceCreateRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content"
+      ],
+      "properties": {
+        "content": {
+          "$ref": "#/$defs/GuidanceContent"
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 20
+        }
+      }
+    },
+    "Guidance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "guidance_id",
+        "mission_id",
+        "actor",
+        "content",
+        "applies_to",
+        "state_version",
+        "created_at"
+      ],
+      "properties": {
+        "guidance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "content": {
+          "$ref": "#/$defs/GuidanceContent"
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "BudgetUsed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "turns",
+        "time_seconds",
+        "tokens",
+        "actions",
+        "sandboxes"
+      ],
+      "properties": {
+        "turns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "time_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sandboxes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "BudgetLedger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "budget_id",
+        "mission_id",
+        "limits",
+        "used",
+        "remaining",
+        "exhausted",
+        "exhausted_limits",
+        "updated_at"
+      ],
+      "properties": {
+        "budget_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "limits": {
+          "$ref": "#/$defs/BudgetLimits"
+        },
+        "used": {
+          "$ref": "#/$defs/BudgetUsed"
+        },
+        "remaining": {
+          "$ref": "#/$defs/BudgetUsed"
+        },
+        "exhausted": {
+          "type": "boolean"
+        },
+        "exhausted_limits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "GuidanceRecordedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "guidance_id",
+        "mission_id",
+        "actor",
+        "content",
+        "applies_to",
+        "status_before",
+        "status_after",
+        "state_version"
+      ],
+      "properties": {
+        "guidance_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "content": {
+          "$ref": "#/$defs/GuidanceContent"
+        },
+        "applies_to": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "status_before": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "status_after": {
+          "$ref": "#/$defs/MissionStatus"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "BudgetUpdatedPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "budget_id",
+        "mission_id",
+        "limits",
+        "used",
+        "delta",
+        "reason",
+        "state_version"
+      ],
+      "properties": {
+        "budget_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "limits": {
+          "$ref": "#/$defs/BudgetLimits"
+        },
+        "used": {
+          "$ref": "#/$defs/BudgetUsed"
+        },
+        "delta": {
+          "$ref": "#/$defs/BudgetUsed"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
     "Action": {
       "type": "object",
       "additionalProperties": true,

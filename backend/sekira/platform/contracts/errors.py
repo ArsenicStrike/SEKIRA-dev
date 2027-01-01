@@ -92,6 +92,16 @@ class StateConflictError(SekiraDomainError):
     status_code = 409
 
 
+class InvalidRequestError(SekiraDomainError):
+    code = "VALIDATION_ERROR"
+    status_code = 400
+
+
+class BudgetExceededError(SekiraDomainError):
+    code = "BUDGET_EXCEEDED"
+    status_code = 409
+
+
 class NotFoundError(SekiraDomainError):
     code = "NOT_FOUND"
     status_code = 404

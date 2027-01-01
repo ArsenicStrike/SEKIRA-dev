@@ -1,0 +1,22 @@
+{
+  "guidance_id": "guid_1",
+  "mission_id": "mis_1",
+  "actor": {
+    "kind": "leader",
+    "id": "leader_1"
+  },
+  "content": {
+    "summary": "Focus on the staging host first",
+    "hints": [
+      "verify service banner"
+    ],
+    "constraints": [
+      "read-only reconnaissance"
+    ]
+  },
+  "applies_to": [
+    "objective:obj_1"
+  ],
+  "state_version": 2,
+  "created_at": "2026-01-01T10:00:00Z"
+}

@@ -1,0 +1,23 @@
+{
+  "guidance_id": "guid_1",
+  "mission_id": "mis_1",
+  "actor": {
+    "kind": "leader",
+    "id": "leader_1"
+  },
+  "content": {
+    "summary": "Focus on the staging host first",
+    "hints": [
+      "verify service banner"
+    ],
+    "constraints": [
+      "read-only reconnaissance"
+    ]
+  },
+  "applies_to": [
+    "objective:obj_1"
+  ],
+  "status_before": "STUCK",
+  "status_after": "RUNNING",
+  "state_version": 3
+}
