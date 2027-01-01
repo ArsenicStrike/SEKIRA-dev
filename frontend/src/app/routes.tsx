@@ -11,6 +11,10 @@ export const routes = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/missions" replace /> },
       { path: "/missions", element: <MissionListPage /> },
+      // ponytail: `/missions/new` resolves to the create form (PR #83 wires it
+      // fully); until then it lands on MissionControlPage which shows the form
+      // when no missionId param is present.
+      { path: "/missions/new", element: <MissionControlPage /> },
       { path: "/missions/:missionId", element: <MissionControlPage /> },
       { path: "/graph", element: <Placeholder title="Living Attack Graph" /> },
       { path: "/sessions", element: <Placeholder title="Terminal & Sessions" /> },

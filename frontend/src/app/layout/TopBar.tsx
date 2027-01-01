@@ -3,10 +3,11 @@
  * Status is always icon + label (accessibility: colour alone is never
  * the sole indicator, frontend.md §7).
  */
-import { useStore as useEventStore } from "@/shared/store/useStore";
+import type { ConnectionStatus } from "@/shared/ws/client";
+import { useConnectionStatus } from "@/shared/store/useConnectionStatus";
 
 const STATUS_META: Record<
-  string,
+  ConnectionStatus,
   { label: string; color: string; icon: string }
 > = {
   offline: { label: "Offline", color: "var(--sekira-status-neutral)", icon: "⚪" },
@@ -15,10 +16,8 @@ const STATUS_META: Record<
 };
 
 export function TopBar() {
-  const status = useEventStore().getState().connectionStatus;
-  // ponytail: read once on render + subscribe for changes; upgrade path =
-  // a `useConnectionStatus()` hook when more components need it.
-  const meta = STATUS_META[status] ?? STATUS_META.offline!;
+  const status = useConnectionStatus();
+  const meta = STATUS_META[status];
 
   return (
     <header
