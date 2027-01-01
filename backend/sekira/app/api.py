@@ -138,17 +138,13 @@ def create_mission_router() -> APIRouter:
             return scope_service.get_scope(session, mission_id=mission_id)
 
     @router.get("/missions/{mission_id}/scope/proposals")
-    async def list_scope_proposals(
-        request: Request, mission_id: str
-    ) -> dict[str, Any]:
+    async def list_scope_proposals(request: Request, mission_id: str) -> dict[str, Any]:
         db = _db(request)
         with db.session() as session:
             return {"proposals": scope_service.list_proposals(session, mission_id=mission_id)}
 
     @router.post("/missions/{mission_id}/scope/proposals", status_code=201)
-    async def create_scope_proposal(
-        request: Request, mission_id: str
-    ) -> dict[str, Any]:
+    async def create_scope_proposal(request: Request, mission_id: str) -> dict[str, Any]:
         db = _db(request)
         body = await request.json()
         with db.transaction() as session:
@@ -160,9 +156,7 @@ def create_mission_router() -> APIRouter:
             )
 
     @router.post("/missions/{mission_id}/scope/proposals/{pid}/approve")
-    async def approve_scope_proposal(
-        request: Request, mission_id: str, pid: str
-    ) -> dict[str, Any]:
+    async def approve_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
         db = _db(request)
         with db.transaction() as session:
             return scope_service.decide_proposal(
@@ -174,9 +168,7 @@ def create_mission_router() -> APIRouter:
             )
 
     @router.post("/missions/{mission_id}/scope/proposals/{pid}/reject")
-    async def reject_scope_proposal(
-        request: Request, mission_id: str, pid: str
-    ) -> dict[str, Any]:
+    async def reject_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
         db = _db(request)
         raw = await request.json()
         reason = raw.get("reason", "") if raw else ""
@@ -196,9 +188,7 @@ def create_mission_router() -> APIRouter:
     async def list_approvals(request: Request, mission_id: str) -> dict[str, Any]:
         db = _db(request)
         with db.session() as session:
-            return {
-                "approvals": scope_service.list_approvals(session, mission_id=mission_id)
-            }
+            return {"approvals": scope_service.list_approvals(session, mission_id=mission_id)}
 
     @router.post("/approvals/{approval_id}/decision")
     async def approve_decision(request: Request, approval_id: str) -> dict[str, Any]:

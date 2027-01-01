@@ -196,9 +196,7 @@ class ProposalState:
         if current not in _PROPOSAL_TRANSITIONS:
             raise StateConflictError(f"unknown proposal state: {current}")
         if target not in _PROPOSAL_TRANSITIONS.get(current, frozenset()):
-            raise StateConflictError(
-                f"illegal proposal transition: {current} → {target}"
-            )
+            raise StateConflictError(f"illegal proposal transition: {current} → {target}")
         return target
 
 
@@ -210,7 +208,5 @@ class ApprovalState:
         if current not in _APPROVAL_TRANSITIONS:
             raise StateConflictError(f"unknown approval state: {current}")
         if target not in _APPROVAL_TRANSITIONS.get(current, frozenset()):
-            raise StateConflictError(
-                f"illegal approval transition: {current} → {target}"
-            )
+            raise StateConflictError(f"illegal approval transition: {current} → {target}")
         return target

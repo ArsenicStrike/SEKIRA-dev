@@ -160,9 +160,7 @@ class ApprovalRow(Base):
 
     __tablename__ = "approvals"
     __table_args__ = (
-        CheckConstraint(
-            "subject_type IN ('action','scope_proposal')", name="ck_approvals_subject"
-        ),
+        CheckConstraint("subject_type IN ('action','scope_proposal')", name="ck_approvals_subject"),
         CheckConstraint(
             "status IN ('PENDING','DECIDED','EXPIRED','INVALIDATED')",
             name="ck_approvals_status",
@@ -178,9 +176,7 @@ class ApprovalRow(Base):
         ForeignKey("missions.mission_id", name="fk_approvals_mission_id_missions"),
         nullable=False,
     )
-    subject_type: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="scope_proposal"
-    )
+    subject_type: Mapped[str] = mapped_column(String(32), nullable=False, default="scope_proposal")
     proposal_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
     decision: Mapped[str | None] = mapped_column(String(16), nullable=True)  # approve/reject

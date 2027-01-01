@@ -686,9 +686,7 @@ class ScopeService:
                 actor=_actor(leader_id, current_request_id()),
                 correlation_id=new_id("corr"),
             )
-            raise StateConflictError(
-                "proposal expired: scope_version drift or past expires_at"
-            )
+            raise StateConflictError("proposal expired: scope_version drift or past expires_at")
 
         new_state = "APPROVED" if approve else "REJECTED"
         ProposalState.transition(proposal.status, new_state)
@@ -696,9 +694,7 @@ class ScopeService:
         decision = "approve" if approve else "reject"
         approval = session.get(ApprovalRow, proposal.approval_id)
         if approval is None:
-            raise StateConflictError(
-                f"approval record missing for proposal {proposal_id}"
-            )
+            raise StateConflictError(f"approval record missing for proposal {proposal_id}")
         approval.status = "DECIDED"
         approval.decision = decision
         approval.reason = reason or None

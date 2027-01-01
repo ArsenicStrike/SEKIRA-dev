@@ -96,9 +96,7 @@ def test_create_proposal_writes_event_and_status(client: TestClient) -> None:
     mission_id, headers = _create_scoped_mission(client)
     body = _proposal_body(mission_id)
 
-    resp = client.post(
-        f"/api/v1/missions/{mission_id}/scope/proposals", json=body, headers=headers
-    )
+    resp = client.post(f"/api/v1/missions/{mission_id}/scope/proposals", json=body, headers=headers)
     assert resp.status_code in (200, 201, 202), f"create proposal: {resp.status_code} {resp.text}"
     data = resp.json()
     assert data["status"] == "PENDING"
