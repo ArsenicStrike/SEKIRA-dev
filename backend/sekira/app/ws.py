@@ -13,15 +13,18 @@ from typing import Any
 
 from sqlalchemy import select
 
+from sekira.platform.contracts.errors import PersistedStateConflict, SekiraDomainError
 from sekira.platform.persistence.db import Database
 from sekira.platform.persistence.models import EventRow
+from sekira.platform.security import ReauthTokenStore
 
 
 class WsGateway:
     """Pure gateway helpers. No framework imports beyond the DB layer."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, reauth_store: ReauthTokenStore | None = None) -> None:
         self._db = database
+        self._reauth_store = reauth_store
 
     # ------------------------------------------------------------------ auth
 
@@ -100,6 +103,121 @@ class WsGateway:
     @staticmethod
     def make_deduplicator() -> EventDeduplicator:
         return EventDeduplicator()
+
+    # ------------------------------------------------- approval.decision
+    def handle_approval_decision(
+        self,
+        *,
+        leader_id: str,
+        request_id: str,
+        command: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Thin WS transport over the same application decision service as REST."""
+        from sekira.modules.mission.application import ScopeService
+        from sekira.platform.persistence.mission_models import ApprovalRow
+
+        approval_id = str(command.get("approval_id") or "")
+        decision = str(command.get("decision") or "")
+        reason = str(command.get("reason") or "")
+        token = command.get("re_auth_token")
+        if not approval_id or decision not in ("approve", "deny"):
+            return self.build_error(
+                request_id=request_id,
+                code="VALIDATION_ERROR",
+                message="approval.decision requires approval_id and decision approve/deny",
+            )
+        if not isinstance(token, str) or not token:
+            token = None
+
+        service = ScopeService()
+        try:
+            with self._db.session() as session:
+                approval = session.get(ApprovalRow, approval_id)
+                if approval is None:
+                    return self.build_error(
+                        request_id=request_id,
+                        code="NOT_FOUND",
+                        message=f"approval not found: {approval_id}",
+                    )
+                mission_id = approval.mission_id
+                requires_step_up = (
+                    service.requires_step_up(session, approval_id=approval_id)
+                    and approval.status == "PENDING"
+                )
+        except SekiraDomainError as exc:
+            return self.build_error(
+                request_id=request_id,
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+                details=exc.details,
+            )
+
+        if requires_step_up:
+            if token is None or self._reauth_store is None:
+                return self.build_error(
+                    request_id=request_id,
+                    code="STEP_UP_REQUIRED",
+                    message="re_auth_token required for this sensitive approval",
+                    details={"reason": "reauth_required"},
+                )
+            if not self._reauth_store.consume(token, leader_id):
+                return self.build_error(
+                    request_id=request_id,
+                    code="STEP_UP_REQUIRED",
+                    message="re_auth_token is invalid, expired, or already used",
+                    details={"reason": "reauth_invalid"},
+                )
+
+        try:
+            with self._db.session() as session:
+                tx = session.begin()
+                try:
+                    service.approval_decision(
+                        session,
+                        leader_id=leader_id,
+                        approval_id=approval_id,
+                        decision=decision,
+                        reason=reason,
+                        action_fingerprint=command.get("action_fingerprint"),
+                    )
+                    tx.commit()
+                except PersistedStateConflict:
+                    tx.commit()
+                    raise
+                except Exception:
+                    tx.rollback()
+                    raise
+        except SekiraDomainError as exc:
+            return self.build_error(
+                request_id=request_id,
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+                details=exc.details,
+            )
+
+        with self._db.session() as session:
+            event = (
+                session.execute(
+                    select(EventRow)
+                    .where(
+                        EventRow.mission_id == mission_id,
+                        EventRow.type == "approval.decided",
+                    )
+                    .order_by(EventRow.seq.desc())
+                    .limit(1)
+                )
+                .scalars()
+                .first()
+            )
+        if event is None:  # pragma: no cover - event is written in same tx
+            return self.build_error(
+                request_id=request_id,
+                code="INTERNAL_ERROR",
+                message="approval decision event missing",
+            )
+        return event.to_ws_message()
 
     # ---------------------------------------------------------------- wire
 
@@ -183,18 +301,12 @@ class WsGateway:
                     )
 
                 elif cmd_type == "approval.decision":
-                    # P0: approval decisions via WS go through the same
-                    # validation as REST (api.md §3.3); full impl with #33.
-                    await websocket.send_text(
-                        json.dumps(
-                            self.build_error(
-                                request_id=request_id,
-                                code="APPROVAL_REQUIRED",
-                                message="approval via WS requires re_auth_token (see /auth/reauth)",
-                                retryable=False,
-                            )
-                        )
+                    message = self.handle_approval_decision(
+                        leader_id=str(credential.get("leader_id") or "leader"),
+                        request_id=str(request_id or "?"),
+                        command=command,
                     )
+                    await websocket.send_text(json.dumps(message))
                 else:
                     await websocket.send_text(
                         json.dumps(
@@ -223,5 +335,7 @@ class EventDeduplicator:
         return False
 
 
-def create_ws_gateway(database: Database) -> WsGateway:
-    return WsGateway(database)
+def create_ws_gateway(
+    database: Database, reauth_store: ReauthTokenStore | None = None
+) -> WsGateway:
+    return WsGateway(database, reauth_store)

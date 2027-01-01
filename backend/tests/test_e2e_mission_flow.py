@@ -176,7 +176,7 @@ class TestOutboxReplay:
                 type="mission.created",
                 payload={"mid": mid},
                 state_version=0,
-                actor={"type": "leader", "id": "leader_1"},
+                actor={"kind": "leader", "id": "leader_1"},
                 correlation_id=new_id("corr"),
             )
 

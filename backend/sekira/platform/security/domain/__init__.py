@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 from dataclasses import dataclass
+from typing import Protocol
 
 from sekira.platform.persistence.ulid import new_id
 
@@ -18,12 +19,17 @@ def _sign(payload: bytes, secret: str) -> str:
     return hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
 
 
-def build_bearer_token(secret: str, leader_id: str) -> str:
-    """Deterministic bearer token: `b.<base64(leader_id)>.<hmac>`."""
+def build_bearer_token(secret: str, leader_id: str, nonce: str = "") -> str:
+    """Bearer token: `b.<base64(leader_id)>.<nonce>.<hmac>`.
+
+    A per-session nonce keeps concurrent sessions from colliding on the
+    database unique token constraint; empty nonce keeps deterministic form.
+    """
     import base64
 
     payload = base64.urlsafe_b64encode(leader_id.encode()).rstrip(b"=").decode()
-    return f"b.{payload}.{_sign(payload.encode(), secret)}"
+    signed = f"{payload}.{nonce}"
+    return f"b.{payload}.{nonce}.{_sign(signed.encode(), secret)}"
 
 
 def build_csrf_token(secret: str, session_id: str) -> str:
@@ -35,14 +41,21 @@ def build_csrf_token(secret: str, session_id: str) -> str:
 
 
 def build_reauth_token(secret: str, leader_id: str, ttl_seconds: int) -> str:
-    """Single-use re-auth token: `r.<leader_id>.<expiry_unix>.<hmac>` (32 hex)."""
+    """Single-use re-auth token: `r.<leader_b64>.<expiry_unix>.<nonce>.<hmac>`.
+
+    The random nonce guarantees two step-up requests in the same second do not
+    collide in the single-use store. The raw token is never logged or placed in
+    a URL query string.
+    """
     import base64
     from datetime import UTC, datetime
 
     expiry = int(datetime.now(UTC).timestamp()) + ttl_seconds
-    payload = f"{leader_id}.{expiry}"
+    nonce = new_id("rea")
+    payload = f"{leader_id}.{expiry}.{nonce}"
     signature = _sign(payload.encode(), secret)[:32]
-    return f"r.{base64.urlsafe_b64encode(leader_id.encode()).decode()}.{expiry}.{signature}"
+    leader_b64 = base64.urlsafe_b64encode(leader_id.encode()).decode()
+    return f"r.{leader_b64}.{expiry}.{nonce}.{signature}"
 
 
 @dataclass(frozen=True)
@@ -91,15 +104,14 @@ class CsrfGuard:
 # --- re-auth token store (port) --------------------------------------------
 
 
-class ReauthTokenStore:
+class ReauthTokenStore(Protocol):
     """Port for single-use re-auth token storage. Fail-closed on absence."""
 
-    def issue(self, token: str, leader_id: str, expires_at_unix: int) -> None:
-        raise NotImplementedError
+    def issue(self, token: str, leader_id: str, expires_at_unix: int) -> None: ...
 
     def consume(self, token: str, leader_id: str) -> bool:
         """Return True if token valid and unused; mark it used. False otherwise."""
-        raise NotImplementedError
+        ...
 
 
 class LoginError(Exception):

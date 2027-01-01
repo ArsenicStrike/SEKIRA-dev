@@ -550,6 +550,40 @@ export interface ReauthResponse {
   re_auth_token: string;
   expires_at: string;
 }
+export interface Approval {
+  approval_id: Id;
+  mission_id: Id;
+  subject_type: ApprovalSubjectType;
+  subject_id: Id;
+  status: ApprovalStatus;
+  decision: ApprovalDecision | null;
+  action_fingerprint: string | null;
+  risk_class: 'low' | 'medium' | 'high' | 'critical' | null;
+  state_version: number;
+  requested_by: Actor;
+  requested_at: string;
+  decided_by: string | null;
+  decided_at: string | null;
+  consumed_at: string | null;
+  reason: string | null;
+  expires_at: string | null;
+}
+export interface ApprovalDecisionRequest {
+  decision: ApprovalDecision;
+  reason?: string | null;
+  re_auth_token?: string | null;
+}
+export interface ApprovalEventPayload {
+  approval_id: Id;
+  mission_id: Id;
+  subject_type: ApprovalSubjectType;
+  subject_id: Id;
+  decision: ApprovalDecision | null;
+  actor: Actor;
+  reason: string | null;
+  consumed_at: string | null;
+  state_version: number;
+}
 export interface Action {
   action_id: Id;
   kind: ActionKind;

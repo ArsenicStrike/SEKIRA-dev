@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -14,7 +15,10 @@ from sekira.app.auth import AuthMiddleware, CsrfMiddleware, create_auth_router
 from sekira.app.config import Settings, get_settings
 from sekira.platform.contracts.errors import SekiraDomainError, make_envelope
 from sekira.platform.observability.request_id import current_request_id, new_request_id
-from sekira.platform.security.application import InMemorySessionStore
+from sekira.platform.security.application import (
+    PostgresReauthStore,
+    PostgresSessionStore,
+)
 
 
 def _envelope_response(
@@ -47,19 +51,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     database = Database(str(cfg.database_url))
     app.state.database = database
-    session_store = (
-        InMemorySessionStore()
-    )  # ponytail: use PostgresSessionStore(cfg.database_url) in multi-worker deploy
+    session_store = PostgresSessionStore(str(cfg.database_url))
+    reauth_store = PostgresReauthStore(str(cfg.database_url))
     app.state.session_store = session_store
+    app.state.reauth_store = reauth_store
 
     # Middleware stack (registered outermost-last; request_id must be outermost
     # so its contextvar is set before CSRF and route handlers run).
     # Registration order below: 1) CsrfMiddleware, 2) request_id
     # → actual execution: request_id first (outermost), then CsrfMiddleware.
+    request_logger = logging.getLogger("sekira.request")
+
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next: Any) -> Any:
         new_request_id()
+        started = time.perf_counter()
         response = await call_next(request)
+        request_logger.info(
+            "request",
+            extra={
+                "request_id": current_request_id(),
+                "method": request.method,
+                "path": request.url.path,  # never query string/body/headers
+                "status": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
         return response
 
     app.add_middleware(CsrfMiddleware, session_store=session_store)
@@ -89,7 +106,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return _envelope_response(500, "INTERNAL_ERROR", "internal server error")
 
-    from fastapi.exceptions import StarletteHTTPException
+    from starlette.exceptions import HTTPException as StarletteHTTPException
 
     @app.exception_handler(StarletteHTTPException)
     async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
@@ -106,11 +123,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return _envelope_response(exc.status_code, "INTERNAL_ERROR", str(exc.detail))
 
     # --- auth router (issue #26) ------------------------------------------
-    app.include_router(create_auth_router(cfg, session_store))
+    app.include_router(create_auth_router(cfg, session_store, reauth_store))
 
     # --- mission router (issue #27) ---------------------------------------
     from sekira.app.api import create_mission_router
 
-    app.include_router(create_mission_router())
+    app.include_router(create_mission_router(reauth_store))
 
     return app

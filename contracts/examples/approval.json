@@ -1,0 +1,21 @@
+{
+  "approval_id": "apr_1",
+  "mission_id": "mis_1",
+  "subject_type": "scope_proposal",
+  "subject_id": "prop_1",
+  "status": "PENDING",
+  "decision": null,
+  "action_fingerprint": null,
+  "risk_class": null,
+  "state_version": 2,
+  "requested_by": {
+    "kind": "leader",
+    "id": "leader_1"
+  },
+  "requested_at": "2026-01-01T10:00:00Z",
+  "decided_by": null,
+  "decided_at": null,
+  "consumed_at": null,
+  "reason": null,
+  "expires_at": "2026-01-01T11:00:00Z"
+}

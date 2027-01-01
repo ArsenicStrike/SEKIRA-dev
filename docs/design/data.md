@@ -76,7 +76,7 @@ yatim). Jika penulisan artefak gagal, aksi fail-closed dan bukti tidak sah.
 | **Finding** | Masalah keamanan terbukti | `finding_id`, severity, target_ref, technique_ids, evidence_refs, status |
 | **Reward** | Penilaian kemajuan | `reward_id`, components (nama, nilai, sumber grounding), vector, scalar, evidence_refs, state_version, weights_profile |
 | **Reflection** | Pelajaran kegagalan | `reflection_id`, failure_type, what_went_wrong, corrective_principle, context_signature, trajectory_refs, applies_to, confidence, expires_at |
-| **Approval** | Persetujuan Leader | `approval_id`, subject_type (`action/scope_proposal`), subject_id, status, decision, action_fingerprint (nullable), state_version, requested_by, requested_at, decided_by, decided_at, consumed_at, reason, expires_at |
+| **Approval** | Persetujuan Leader | `approval_id`, subject_type (`action/scope_proposal`), subject_id, status, decision (`approve/deny`), action_fingerprint (nullable), risk_class (nullable, critical → step-up), state_version, requested_by, requested_at, decided_by, decided_at, consumed_at, reason, expires_at |
 | **BudgetLedger** | Pemakaian budget | `budget_id`, `mission_id`, limits, used, updated_at |
 | **Report** | Laporan | `report_id`, version, state_version, sections, evidence_refs |
 | **Event** | Perubahan/sebab-akibat | `event_id`, seq, type, actor, causation_id, correlation_id, state_version, payload, prev_event_hash, event_hash |

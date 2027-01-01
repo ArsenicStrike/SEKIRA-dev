@@ -46,10 +46,10 @@
 | `GET` | `/missions/{id}/scope` | Scope aktif + versi |
 | `GET` | `/missions/{id}/scope/proposals` | Daftar usulan perubahan scope + status |
 | `POST` | `/missions/{id}/scope/proposals` | Usulan perubahan scope (sistem/planner/Leader; tidak langsung aktif) |
-| `POST` | `/missions/{id}/scope/proposals/{pid}/approve` | Leader setujui → Approval `DECIDED` + `scope_version` baru |
-| `POST` | `/missions/{id}/scope/proposals/{pid}/reject` | Leader tolak + alasan |
+| `POST` | `/missions/{id}/scope/proposals/{pid}/approve` | Leader setujui + `re_auth_token` sekali pakai → Approval `DECIDED` + `scope_version` baru; tanpa token valid → `403 STEP_UP_REQUIRED` |
+| `POST` | `/missions/{id}/scope/proposals/{pid}/reject` | Leader tolak + alasan + `re_auth_token` sekali pakai; tanpa token valid → `403 STEP_UP_REQUIRED` |
 | `GET` | `/missions/{id}/approvals` | Daftar approval pending/decided |
-| `POST` | `/approvals/{id}/decision` | `approve`/`deny` + alasan; sekali pakai, terikat action_fingerprint+state_version; kedaluwarsa/invalid → `409` |
+| `POST` | `/approvals/{id}/decision` | Body `ApprovalDecisionRequest` (`decision` `approve`/`deny`, `reason`, `re_auth_token`); Approval `critical`/scope proposal wajib `re_auth_token` sekali pakai, tanpa token valid → `403 STEP_UP_REQUIRED`; sekali pakai, terikat action_fingerprint+state_version; kedaluwarsa/invalid → `409` + event `approval.expired`/`approval.invalidated` |
 
 Hanya Leader yang dapat approve/reject scope proposal; pembuat usulan dicatat
 sebagai actor. Usulan tidak mengubah `scope_version` sampai disetujui.
@@ -115,7 +115,8 @@ bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
 | `POST` | `/auth/session` | Login Leader (dev/test: kredensial konfigurasi); set cookie `sekira_session` HttpOnly/Secure + cookie `sekira_csrf`, mengembalikan `AuthSessionResponse` termasuk token bearer untuk otomasi |
 | `GET` | `/auth/session` | Info sesi Leader aktif (tanpa token) |
 | `DELETE` | `/auth/session` | Logout Leader; mencabut sesi + menghapus cookie |
-| `POST` | `/auth/reauth` | Step-up re-auth Leader (verifikasi password); menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS |
+| `POST` | `/auth/reauth` | Step-up re-auth Leader (verifikasi password + sesi aktif); menerbitkan `re_auth_token` sekali pakai TTL pendek untuk aksi sensitif/WS (token tidak pernah di query/log) |
+| `POST` | `/auth/reauth/check` | Verifikasi/konsumsi `re_auth_token` dari body JSON (bukan query); respons `{valid}` |
 | `GET` | `/health` | Liveness/readiness komponen |
 | `GET` | `/config` | Versi, model terdaftar, fallback, tool catalog + allowlist, ATT&CK version (tanpa secret) |
 

@@ -12,7 +12,7 @@ from sekira.app.main import create_app
 
 
 @pytest.fixture()
-def client(settings: Settings) -> TestClient:
+def client(settings: Settings, database) -> TestClient:
     return TestClient(create_app(settings))
 
 
@@ -147,9 +147,9 @@ def test_reauth_token_is_single_use(client: TestClient) -> None:
     token = first.json()["re_auth_token"]
     assert token  # token issued
     # consume via check endpoint (kill-switch endpoint is Phase B)
-    use1 = client.get("/auth/reauth/check", params={"token": token})
+    use1 = client.post("/auth/reauth/check", json={"re_auth_token": token})
     assert use1.json()["valid"] is True
-    use2 = client.get("/auth/reauth/check", params={"token": token})
+    use2 = client.post("/auth/reauth/check", json={"re_auth_token": token})
     assert use2.json()["valid"] is False, "re-auth token must be single-use"
 
 
