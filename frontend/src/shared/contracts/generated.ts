@@ -567,6 +567,11 @@ export interface Approval {
   consumed_at: string | null;
   reason: string | null;
   expires_at: string | null;
+  proposal_id?: string | null;
+  target?: string | null;
+  expected_effect?: string | null;
+  rationale?: string | null;
+  evidence_refs?: Id[];
 }
 export interface ApprovalDecisionRequest {
   decision: ApprovalDecision;
@@ -1216,4 +1221,63 @@ export interface Reward {
   evidence_refs: Id[];
   state_version: number;
   weights_profile: 'stealth' | 'coverage' | 'speed';
+}
+export interface ScopeResponse {
+  mission_id: Id;
+  scope_version: number;
+  rules: ScopeRule[];
+}
+export interface ScopeProposalDiffOp {
+  op: 'add';
+  rule: ScopeRuleSpec;
+}
+export interface ScopeProposal {
+  proposal_id: Id;
+  mission_id: Id;
+  base_scope_version: number;
+  diff: ScopeProposalDiffOp[];
+  rationale: string | null;
+  requested_by: Actor;
+  status: ScopeProposalStatus;
+  approval_id: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  reason?: string | null;
+}
+export interface ScopeProposalListResponse {
+  proposals: ScopeProposal[];
+}
+export interface ScopeDecisionResponse {
+  proposal_id: Id;
+  approval_id: Id;
+  status: ScopeProposalStatus;
+  decision: ApprovalDecision;
+  approval_status: ApprovalStatus;
+  decided_by: string;
+  decided_at: string;
+  consumed_at?: string | null;
+  scope_version: number;
+}
+export interface ApprovalListResponse {
+  approvals: Approval[];
+}
+export interface ApprovalDecisionResponse {
+  approval_id?: Id;
+  subject_type?: ApprovalSubjectType;
+  subject_id?: Id;
+  status?: string;
+  approval_status: ApprovalStatus;
+  decision: ApprovalDecision;
+  decided_by?: string;
+  decided_at?: string;
+  scope_version?: number;
+  [k: string]: unknown;
+}
+export interface GuidanceListResponse {
+  guidance: Guidance[];
+}
+export interface ReauthCheckResponse {
+  valid: boolean;
 }

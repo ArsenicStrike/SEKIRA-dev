@@ -1,0 +1,29 @@
+{
+  "approvals": [
+    {
+      "approval_id": "apr_1",
+      "mission_id": "mis_1",
+      "subject_type": "action",
+      "subject_id": "act_1",
+      "proposal_id": null,
+      "status": "PENDING",
+      "decision": null,
+      "action_fingerprint": "sha256:0123456789abcdef",
+      "risk_class": "critical",
+      "state_version": 2,
+      "requested_by": {
+        "kind": "planner",
+        "id": "planner_1"
+      },
+      "requested_at": "2026-01-01T10:00:00Z",
+      "decided_by": null,
+      "decided_at": null,
+      "consumed_at": null,
+      "reason": null,
+      "expires_at": "2026-01-01T11:00:00Z",
+      "target": "host:10.20.0.5",
+      "expected_effect": "read local configuration",
+      "rationale": "collect evidence"
+    }
+  ]
+}

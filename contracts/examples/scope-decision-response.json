@@ -1,0 +1,11 @@
+{
+  "proposal_id": "prop_1",
+  "approval_id": "apr_1",
+  "status": "APPROVED",
+  "decision": "approve",
+  "approval_status": "DECIDED",
+  "decided_by": "leader_1",
+  "decided_at": "2026-01-01T10:05:00Z",
+  "consumed_at": "2026-01-01T10:05:00Z",
+  "scope_version": 3
+}

@@ -55,6 +55,13 @@ def test_schema_is_valid_and_loadable() -> None:
         ("BudgetLedger", "budget-ledger.json"),
         ("GuidanceRecordedPayload", "event-guidance-recorded.json"),
         ("BudgetUpdatedPayload", "event-budget-updated.json"),
+        ("ScopeResponse", "scope-response.json"),
+        ("ScopeProposalListResponse", "scope-proposal-list.json"),
+        ("ScopeDecisionResponse", "scope-decision-response.json"),
+        ("ApprovalListResponse", "approval-list.json"),
+        ("ApprovalDecisionResponse", "approval-decision-response.json"),
+        ("GuidanceListResponse", "guidance-list.json"),
+        ("ReauthCheckResponse", "reauth-check.json"),
     ],
 )
 def test_examples_validate(definition: str, filename: str) -> None:

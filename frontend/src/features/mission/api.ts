@@ -49,8 +49,8 @@ export function resumeMission(client: ApiClient, missionId: string) {
   return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/resume`, {});
 }
 
-export function abortMission(client: ApiClient, missionId: string) {
-  return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/abort`, {});
+export function abortMission(client: ApiClient, missionId: string, reason = "leader abort") {
+  return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/abort`, { reason });
 }
 
 export function getMissionState(client: ApiClient, missionId: string) {
