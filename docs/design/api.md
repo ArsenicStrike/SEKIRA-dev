@@ -57,6 +57,14 @@ Approve/reject menulis `ScopeProposal` + `Approval` + (`ScopeRule`/`scope_versio
 bila approved) dalam satu transaksi atomik; expiry/invalidasi mengubah Approval
 (`EXPIRED`/`INVALIDATED`) dan ScopeProposal (`EXPIRED`) sekaligus.
 
+Respons REST memakai definisi kontrak `ScopeResponse`,
+`ScopeProposalListResponse`, `ScopeDecisionResponse`, `ApprovalListResponse`,
+`ApprovalDecisionResponse`, `GuidanceListResponse`, dan `ReauthCheckResponse`.
+`Approval` mendukung field opsional `target`, `expected_effect`, `rationale`,
+`evidence_refs`, dan `proposal_id` untuk detail antrean UI; field yang tidak
+tersedia dari backend ditampilkan sebagai fallback eksplisit, bukan data
+fabrikasi.
+
 ### Objective, Rencana, Graph, Bukti, Laporan
 
 | Method | Path | Fungsi |

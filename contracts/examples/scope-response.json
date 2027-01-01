@@ -1,0 +1,14 @@
+{
+  "mission_id": "mis_1",
+  "scope_version": 2,
+  "rules": [
+    {
+      "scope_id": "scp_1",
+      "kind": "allow",
+      "target_type": "domain",
+      "value": "corp.example",
+      "ports": [443],
+      "scope_version": 2
+    }
+  ]
+}

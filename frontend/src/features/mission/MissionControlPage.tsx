@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
-import { createApiClient, ApiError } from "@/shared/api/client";
+import { createApiClient, ApiError, type ApiClient } from "@/shared/api/client";
 import { useStore } from "@/shared/store/useStore";
 import { createWsClient } from "@/shared/ws/client";
 import { createNativeTransport } from "@/shared/ws/transport";
@@ -21,6 +21,7 @@ import { MissionCreateForm } from "./MissionCreateForm";
 import { EventTimeline } from "./EventTimeline";
 import { StopReasonBanner } from "./StopReasonBanner";
 import { PauseAbortModal } from "./PauseAbortModal";
+import { OperationsPanel } from "@/features/operations/OperationsPanel";
 import {
   abortMission,
   getMissionState,
@@ -30,9 +31,10 @@ import {
   validateMission,
 } from "./api";
 
-const client = createApiClient();
+const defaultClient = createApiClient();
 
-export function MissionControlPage() {
+export function MissionControlPage({ client: injectedClient }: { client?: ApiClient } = {}) {
+  const client = injectedClient ?? defaultClient;
   const { missionId } = useParams();
   const store = useStore();
   const [snapshot, setSnapshot] = useState(() => store.getState());
@@ -58,7 +60,7 @@ export function MissionControlPage() {
       .catch(() => {
         // offline / not logged in — empty list is the truthful state
       });
-  }, [missionIdRef, store]);
+  }, [missionIdRef, store, client]);
 
   const applyEvent = useCallback(
     (ev: EventFields) => {
@@ -82,7 +84,7 @@ export function MissionControlPage() {
       .catch(() => {
         // snapshot unavailable — next resync attempt will retry
       });
-  }, [missionIdRef, store]);
+  }, [missionIdRef, store, client]);
 
   // live WS stream for the current mission. On reconnect we re-instantiate
   // transport + client from the CURRENT lastSeq (replay since_seq, §3.4).
@@ -261,6 +263,17 @@ export function MissionControlPage() {
       </header>
 
       <StopReasonBanner status={status} reason={statusReason} />
+
+      {missionId && (
+        <OperationsPanel
+          client={client}
+          missionId={missionId}
+          missionName={summary?.name}
+          status={status}
+          cleanupStatus={cleanupNote}
+          onUpdated={resyncFromSnapshot}
+        />
+      )}
 
       {actionError && (
         <p role="alert" data-testid="action-error" style={{ color: "var(--sekira-status-danger)" }}>

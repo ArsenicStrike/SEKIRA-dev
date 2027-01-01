@@ -1969,6 +1969,36 @@
             "null"
           ],
           "format": "date-time"
+        },
+        "proposal_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expected_effect": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          }
         }
       }
     },
@@ -2594,6 +2624,275 @@
         "weights_profile": {
           "type": "string",
           "enum": ["stealth", "coverage", "speed"]
+        }
+      }
+    },
+    "ScopeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mission_id",
+        "scope_version",
+        "rules"
+      ],
+      "properties": {
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeRule"
+          }
+        }
+      }
+    },
+    "ScopeProposalDiffOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "rule"
+      ],
+      "properties": {
+        "op": {
+          "const": "add"
+        },
+        "rule": {
+          "$ref": "#/$defs/ScopeRuleSpec"
+        }
+      }
+    },
+    "ScopeProposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id",
+        "mission_id",
+        "base_scope_version",
+        "diff",
+        "rationale",
+        "requested_by",
+        "status",
+        "approval_id",
+        "decided_by",
+        "decided_at",
+        "expires_at",
+        "created_at"
+      ],
+      "properties": {
+        "proposal_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mission_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "base_scope_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "diff": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeProposalDiffOp"
+          }
+        },
+        "rationale": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "status": {
+          "$ref": "#/$defs/ScopeProposalStatus"
+        },
+        "approval_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ScopeProposalListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposals"
+      ],
+      "properties": {
+        "proposals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScopeProposal"
+          }
+        }
+      }
+    },
+    "ScopeDecisionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "proposal_id",
+        "approval_id",
+        "status",
+        "decision",
+        "approval_status",
+        "decided_by",
+        "decided_at",
+        "scope_version"
+      ],
+      "properties": {
+        "proposal_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "approval_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "$ref": "#/$defs/ScopeProposalStatus"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "approval_status": {
+          "$ref": "#/$defs/ApprovalStatus"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "consumed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ApprovalListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approvals"
+      ],
+      "properties": {
+        "approvals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Approval"
+          }
+        }
+      }
+    },
+    "ApprovalDecisionResponse": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "approval_status",
+        "decision"
+      ],
+      "properties": {
+        "approval_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "subject_type": {
+          "$ref": "#/$defs/ApprovalSubjectType"
+        },
+        "subject_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "status": {
+          "type": "string"
+        },
+        "approval_status": {
+          "$ref": "#/$defs/ApprovalStatus"
+        },
+        "decision": {
+          "$ref": "#/$defs/ApprovalDecision"
+        },
+        "decided_by": {
+          "type": "string"
+        },
+        "decided_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "scope_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "GuidanceListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "guidance"
+      ],
+      "properties": {
+        "guidance": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Guidance"
+          }
+        }
+      }
+    },
+    "ReauthCheckResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "valid"
+      ],
+      "properties": {
+        "valid": {
+          "type": "boolean"
         }
       }
     },

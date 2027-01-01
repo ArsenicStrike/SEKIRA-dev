@@ -1,0 +1,11 @@
+{
+  "approval_id": "apr_1",
+  "subject_type": "action",
+  "subject_id": "act_1",
+  "status": "DECIDED",
+  "approval_status": "DECIDED",
+  "decision": "approve",
+  "decided_by": "leader_1",
+  "decided_at": "2026-01-01T10:05:00Z",
+  "scope_version": 2
+}

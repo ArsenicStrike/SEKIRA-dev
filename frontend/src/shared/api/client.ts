@@ -91,6 +91,16 @@ export function createApiClient(opts: ApiClientOptions = {}): ApiClient {
     };
     if (MUTATING_METHODS.has(method)) {
       headers["Idempotency-Key"] = uuidv4();
+      // Cookie-authenticated mutations require the CSRF double-submit header
+      // (api.md §1, security). Bearer automation calls may omit it; the server
+      // only enforces it when a session cookie is present.
+      if (!headers["X-CSRF-Token"] && typeof document !== "undefined") {
+        const csrf = document.cookie
+          .split(";")
+          .map((part) => part.trim())
+          .find((part) => part.startsWith("sekira_csrf="));
+        if (csrf) headers["X-CSRF-Token"] = decodeURIComponent(csrf.slice("sekira_csrf=".length));
+      }
     }
     const payload = body === undefined ? undefined : JSON.stringify(body);
     if (payload !== undefined && !headers["Content-Type"]) {
@@ -100,6 +110,7 @@ export function createApiClient(opts: ApiClientOptions = {}): ApiClient {
       ...init,
       method,
       headers,
+      credentials: init?.credentials ?? "same-origin",
       ...(payload !== undefined ? { body: payload } : {}),
     });
     if (!res.ok) {

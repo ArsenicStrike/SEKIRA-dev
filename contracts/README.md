@@ -7,7 +7,7 @@ sini, dan tipe hasil generate diperbarui dalam perubahan yang sama.
 
 | Artefak | Isi |
 | --- | --- |
-| `schemas/sekira.schema.json` | JSON Schema Draft 2020-12: enum kanonik, `ObjectEnvelope`, `EventEnvelope`, pesan/command WebSocket, `GraphUpdatedMessage`, `GraphFrontierResponse`, `Action`, `Verdict`, `Reward`, `ScopeRule` |
+| `schemas/sekira.schema.json` | JSON Schema Draft 2020-12: enum kanonik, `ObjectEnvelope`, `EventEnvelope`, pesan/command WebSocket, `GraphUpdatedMessage`, `GraphFrontierResponse`, `Action`, `Verdict`, `Reward`, `ScopeRule`, `ScopeResponse`, `ScopeProposalListResponse`, `ScopeDecisionResponse`, `ApprovalListResponse`, `ApprovalDecisionResponse`, `GuidanceListResponse`, `ReauthCheckResponse` |
 | `examples/` | Contoh valid untuk contract test backend |
 | `frontend/src/shared/contracts/generated.ts` | Tipe TypeScript hasil generate (jangan diedit manual) |
 

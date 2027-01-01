@@ -1,0 +1,32 @@
+{
+  "proposals": [
+    {
+      "proposal_id": "prop_1",
+      "mission_id": "mis_1",
+      "base_scope_version": 2,
+      "diff": [
+        {
+          "op": "add",
+          "rule": {
+            "kind": "allow",
+            "target_type": "domain",
+            "value": "api.corp.example",
+            "ports": [443]
+          }
+        }
+      ],
+      "rationale": "extend authorized test surface",
+      "requested_by": {
+        "kind": "leader",
+        "id": "leader_1"
+      },
+      "status": "PENDING",
+      "approval_id": "apr_1",
+      "decided_by": null,
+      "decided_at": null,
+      "expires_at": "2026-01-01T11:00:00Z",
+      "created_at": "2026-01-01T10:00:00Z",
+      "reason": null
+    }
+  ]
+}
