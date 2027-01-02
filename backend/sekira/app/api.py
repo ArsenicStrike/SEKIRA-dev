@@ -20,6 +20,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from sekira.app.auth import InMemoryReauthStore
+from sekira.modules.knowledge import KnowledgeService
 from sekira.modules.mission.application import (
     BudgetService,
     GuidanceService,
@@ -207,8 +208,13 @@ async def _run_mutation(
             lock_conn.commit()
 
 
-def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRouter:
+def create_mission_router(
+    reauth_store: ReauthTokenStore | None = None,
+    *,
+    knowledge: KnowledgeService | None = None,
+) -> APIRouter:
     service = MissionService()
+    knowledge_service = knowledge or KnowledgeService()
     scope_service = ScopeService()
     guidance_service = GuidanceService()
     budget_service = BudgetService()
@@ -258,14 +264,20 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
     async def create_mission(request: Request) -> Any:
         db = _db(request)
         body = await _body(request)
-        return await _run_mutation(
-            request,
-            db,
-            status_code=201,
-            operation=lambda session: service.create(
-                session, leader_id=_leader(request), body=body
-            ),
-        )
+
+        def op(session: Session) -> dict[str, Any]:
+            versions = knowledge_service.list_versions(session)
+            known = (
+                frozenset(str(item["attack_version"]) for item in versions) if versions else None
+            )
+            return service.create(
+                session,
+                leader_id=_leader(request),
+                body=body,
+                known_attack_versions=known,
+            )
+
+        return await _run_mutation(request, db, status_code=201, operation=op)
 
     # ------------------------------------------------------------------ detail
 

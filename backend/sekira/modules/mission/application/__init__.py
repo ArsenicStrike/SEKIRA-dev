@@ -6,6 +6,7 @@ never FastAPI. API adapters live under `adapters/api.py`.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -21,6 +22,7 @@ from sekira.modules.mission.domain import (
     ScopeValidator,
 )
 from sekira.platform.contracts.errors import (
+    InvalidRequestError,
     NotFoundError,
     PersistedStateConflict,
     ScopeViolation,
@@ -231,15 +233,43 @@ class MissionService:
     caller's job (keeps this layer framework-agnostic).
     """
 
-    def create(self, session: Session, *, leader_id: str, body: dict[str, Any]) -> dict[str, Any]:
-        """Create mission in DRAFT. Validates objective evaluability and scope
-        rules upfront (fail-fast); empty/invalid scope → scope_version stays 0
-        and validate() will reject later."""
+    def create(
+        self,
+        session: Session,
+        *,
+        leader_id: str,
+        body: dict[str, Any],
+        known_attack_versions: frozenset[str] | None = None,
+    ) -> dict[str, Any]:
+        """Create mission in DRAFT. Validates objective evaluability, scope
+        rules, and the referenced ATT&CK pack version upfront (fail-fast)."""
         objective = body.get("objective") or {}
         scope_rules = body.get("scope") or []
 
         if not ScopeValidator.objective_is_evaluable(objective):
             raise ScopeViolation("objective missing or exit condition not evaluable")
+
+        raw_attack_version = body.get("attack_version", "v20")
+        if not isinstance(raw_attack_version, str) or not raw_attack_version.strip():
+            raise InvalidRequestError(
+                "attack_version must be a non-empty version string",
+                {"reason": "invalid_attack_version"},
+            )
+        attack_version = raw_attack_version.strip()
+        if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)*", attack_version):
+            raise InvalidRequestError(
+                f"invalid attack_version: {attack_version!r}",
+                {"reason": "invalid_attack_version", "attack_version": attack_version},
+            )
+        if known_attack_versions is not None and attack_version not in known_attack_versions:
+            raise InvalidRequestError(
+                f"unknown ATT&CK data pack version: {attack_version}",
+                {
+                    "reason": "attack_version_unknown",
+                    "attack_version": attack_version,
+                    "available_versions": sorted(known_attack_versions),
+                },
+            )
 
         # Scope must be present and valid at create time (fail-fast, issue #27):
         # a mission without valid scope can never reach SCOPED/RUNNING.
@@ -263,7 +293,7 @@ class MissionService:
             budget=budget_limits,
             profile=body.get("profile", "coverage"),
             seed=body.get("seed", 0),
-            attack_version=body.get("attack_version", "v20"),
+            attack_version=attack_version,
             last_event_seq=0,
             created_at=now,
             updated_at=now,
@@ -283,26 +313,26 @@ class MissionService:
         )
         session.add(budget_row)
 
+        objective_row: ObjectiveRow | None = None
         if objective:
             objective_description = objective.get("description")
-            session.add(
-                ObjectiveRow(
-                    objective_id=objective.get("objective_id", new_id("obj")),
-                    mission_id=mission_id,
-                    parent_id=objective.get("parent_id"),
-                    title=redact_text(str(objective.get("title", ""))),
-                    description=(
-                        redact_text(objective_description)
-                        if isinstance(objective_description, str)
-                        else objective_description
-                    ),
-                    exit_condition=redact_sensitive_data(objective.get("exit_condition", {})),
-                    status=objective.get("status", "ACTIVE"),
-                    evidence_refs=objective.get("evidence_refs", []),
-                    created_at=now,
-                    updated_at=now,
-                )
+            objective_row = ObjectiveRow(
+                objective_id=objective.get("objective_id", new_id("obj")),
+                mission_id=mission_id,
+                parent_id=objective.get("parent_id"),
+                title=redact_text(str(objective.get("title", ""))),
+                description=(
+                    redact_text(objective_description)
+                    if isinstance(objective_description, str)
+                    else objective_description
+                ),
+                exit_condition=redact_sensitive_data(objective.get("exit_condition", {})),
+                status=objective.get("status", "ACTIVE"),
+                evidence_refs=objective.get("evidence_refs", []),
+                created_at=now,
+                updated_at=now,
             )
+            session.add(objective_row)
 
         for rule in scope_rules:
             session.add(
@@ -321,6 +351,7 @@ class MissionService:
             )
 
         session.flush()
+        assert objective_row is not None
         events.append_event(
             session,
             mission_id=mission_id,
@@ -329,6 +360,20 @@ class MissionService:
                 "mission_id": mission_id,
                 "name": mission.name,
                 "status": "DRAFT",
+                "profile": mission.profile,
+                "attack_version": mission.attack_version,
+                "objective": {
+                    "objective_id": objective_row.objective_id,
+                    "parent_id": objective_row.parent_id,
+                    "title": objective_row.title,
+                    "description": objective_row.description,
+                    "exit_condition": objective_row.exit_condition,
+                    "status": objective_row.status,
+                    "evidence_refs": list(objective_row.evidence_refs),
+                    "created_at": objective_row.created_at.isoformat(),
+                    "updated_at": objective_row.updated_at.isoformat(),
+                },
+                "scope_version": 0,
             },
             state_version=0,
             actor=_actor(leader_id, current_request_id()),
