@@ -49,8 +49,15 @@ export function resumeMission(client: ApiClient, missionId: string) {
   return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/resume`, {});
 }
 
-export function abortMission(client: ApiClient, missionId: string, reason = "leader abort") {
-  return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/abort`, { reason });
+export function abortMission(
+  client: ApiClient,
+  missionId: string,
+  reason = "leader abort",
+  reAuthToken?: string,
+) {
+  const body: { reason: string; re_auth_token?: string } = { reason };
+  if (reAuthToken) body.re_auth_token = reAuthToken;
+  return client.post<MissionLifecycleResponse>(`/api/v1/missions/${missionId}/abort`, body);
 }
 
 export function getMissionState(client: ApiClient, missionId: string) {

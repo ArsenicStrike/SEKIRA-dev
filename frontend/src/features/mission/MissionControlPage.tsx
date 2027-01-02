@@ -12,6 +12,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { createApiClient, ApiError, type ApiClient } from "@/shared/api/client";
+import { formatApiError } from "@/shared/api/errors";
+import { requestReauth } from "@/features/approvals/api";
 import { useStore } from "@/shared/store/useStore";
 import { createWsClient } from "@/shared/ws/client";
 import { createNativeTransport } from "@/shared/ws/transport";
@@ -41,6 +43,8 @@ export function MissionControlPage({ client: injectedClient }: { client?: ApiCli
   const [modal, setModal] = useState<"pause" | "abort" | null>(null);
   const [cleanupNote, setCleanupNote] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [abortError, setAbortError] = useState<string | null>(null);
+  const [aborting, setAborting] = useState(false);
   const wsRef = useRef<ReturnType<typeof createWsClient> | null>(null);
 
   useEffect(() => store.subscribe((s) => setSnapshot(s)), [store]);
@@ -186,17 +190,28 @@ export function MissionControlPage({ client: injectedClient }: { client?: ApiCli
     }
   }
 
-  async function handleAbort() {
+  async function handleAbort(password?: string) {
     if (!missionIdRef) return;
     setActionError(null);
+    setAbortError(null);
+    if (!password || password.trim().length === 0) {
+      setAbortError("Password Leader diperlukan untuk step-up re-auth.");
+      return;
+    }
+    setAborting(true);
     try {
-      await abortMission(client, missionIdRef);
+      const reauth = await requestReauth(client, password);
+      await abortMission(client, missionIdRef, "leader abort", reauth.re_auth_token);
       const snap = await getMissionState(client, missionIdRef);
       store.getState().applySnapshot(snap);
       setModal(null);
       // cleanup status also arrives live via kill_switch.activated event
     } catch (e) {
-      showError(e);
+      const message = formatApiError(e);
+      setAbortError(message);
+      setActionError(message);
+    } finally {
+      setAborting(false);
     }
   }
 
@@ -240,7 +255,10 @@ export function MissionControlPage({ client: injectedClient }: { client?: ApiCli
             </button>
             <button
               type="button"
-              onClick={() => setModal("abort")}
+              onClick={() => {
+                setAbortError(null);
+                setModal("abort");
+              }}
               style={{ background: "var(--sekira-status-danger)", color: "var(--sekira-light-1)" }}
             >
               Abort
@@ -302,8 +320,14 @@ export function MissionControlPage({ client: injectedClient }: { client?: ApiCli
         <PauseAbortModal
           action="abort"
           missionName={summary?.name ?? missionIdRef ?? ""}
-          onAbort={handleAbort}
-          onClose={() => setModal(null)}
+          onAbort={(password) => void handleAbort(password)}
+          onClose={() => {
+            if (aborting) return;
+            setAbortError(null);
+            setModal(null);
+          }}
+          busy={aborting}
+          error={abortError}
         >
           {cleanupNote && (
             <p style={{ color: "var(--sekira-status-info)" }}>{cleanupNote}</p>

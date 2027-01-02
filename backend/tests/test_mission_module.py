@@ -35,6 +35,12 @@ def _bearer(client: TestClient) -> dict[str, str]:
     return {"Authorization": f"Bearer {_login(client)['token']}"}
 
 
+def _reauth(client: TestClient, headers: dict[str, str]) -> str:
+    resp = client.post("/auth/reauth", json={"password": "correct-password"}, headers=headers)
+    assert resp.status_code == 200, resp.text
+    return str(resp.json()["re_auth_token"])
+
+
 def _valid_create_body() -> dict[str, Any]:
     now = datetime.now(UTC).isoformat()
     return {
@@ -305,7 +311,9 @@ def test_abort_writes_kill_switch_event(client: TestClient) -> None:
     client.post(f"/api/v1/missions/{mission_id}/validate", json={}, headers=hdrs)
     client.post(f"/api/v1/missions/{mission_id}/start", json={}, headers=hdrs)
     resp = client.post(
-        f"/api/v1/missions/{mission_id}/abort", json={"reason": "test"}, headers=hdrs
+        f"/api/v1/missions/{mission_id}/abort",
+        json={"reason": "test", "re_auth_token": _reauth(client, hdrs)},
+        headers=hdrs,
     )
     assert resp.status_code in (200, 202)
     assert resp.json()["status"] in ("ABORTING", "ABORTED")
@@ -323,7 +331,11 @@ def test_kill_switch_scope_all_terminates_all_non_terminal(client: TestClient) -
     client.post(f"/api/v1/missions/{m2}/validate", json={}, headers=hdrs)
     client.post(f"/api/v1/missions/{m2}/start", json={}, headers=hdrs)
 
-    resp = client.post("/api/v1/kill-switch", json={"scope": "all", "reason": "test"}, headers=hdrs)
+    resp = client.post(
+        "/api/v1/kill-switch",
+        json={"scope": "all", "reason": "test", "re_auth_token": _reauth(client, hdrs)},
+        headers=hdrs,
+    )
     assert resp.status_code in (200, 202)
 
     for mid in (m1, m2):
@@ -338,8 +350,16 @@ def test_kill_switch_idempotent(client: TestClient) -> None:
     client.post(f"/api/v1/missions/{mid}/validate", json={}, headers=hdrs)
     client.post(f"/api/v1/missions/{mid}/start", json={}, headers=hdrs)
 
-    r1 = client.post("/api/v1/kill-switch", json={"scope": "all", "reason": "test"}, headers=hdrs)
-    r2 = client.post("/api/v1/kill-switch", json={"scope": "all", "reason": "test"}, headers=hdrs)
+    r1 = client.post(
+        "/api/v1/kill-switch",
+        json={"scope": "all", "reason": "test", "re_auth_token": _reauth(client, hdrs)},
+        headers=hdrs,
+    )
+    r2 = client.post(
+        "/api/v1/kill-switch",
+        json={"scope": "all", "reason": "test", "re_auth_token": _reauth(client, hdrs)},
+        headers=hdrs,
+    )
     assert r1.status_code in (200, 202)
     assert r2.status_code in (200, 202)
     state = client.get(f"/api/v1/missions/{mid}/state", headers=hdrs).json()

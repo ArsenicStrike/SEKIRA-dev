@@ -172,10 +172,12 @@ export type KillSwitchRequest =
       scope: 'mission';
       mission_id: Id;
       reason: string;
+      re_auth_token?: string;
     }
   | {
       scope: 'all';
       reason: string;
+      re_auth_token?: string;
     };
 export type VerdictPreObject = VerdictBase & {
   phase?: 'pre';

@@ -237,3 +237,170 @@ def test_ws_gateway_dedup_by_event_id(database: Database) -> None:
     assert dedup.seen("evt_1") is False
     assert dedup.seen("evt_1") is True
     assert dedup.seen("evt_2") is False
+
+
+# ---------------------------------------------------------------- D3: real WS endpoint
+
+
+@pytest.fixture()
+def ws_client(settings: Any, database: Database) -> Any:
+    from fastapi.testclient import TestClient
+
+    from sekira.app.main import create_app
+
+    return TestClient(create_app(settings))
+
+
+def _ws_setup(client: Any) -> tuple[str, dict[str, str], dict[str, str]]:
+    from uuid import uuid4
+
+    login = client.post("/auth/session", json={"password": "correct-password"})
+    assert login.status_code == 200, login.text
+    token = str(login.json()["token"])
+    auth_headers = {"Authorization": f"Bearer {token}"}
+    body = {
+        "name": f"WS {uuid4().hex[:8]}",
+        "objective": {
+            "objective_id": f"obj_{uuid4().hex[:12]}",
+            "title": "Reach lab target",
+            "exit_condition": {"kind": "fact", "predicate": "has_access", "args": ["lab"]},
+            "status": "ACTIVE",
+            "evidence_refs": [],
+        },
+        "scope": [
+            {
+                "scope_id": f"scop_{uuid4().hex[:12]}",
+                "kind": "allow",
+                "target_type": "domain",
+                "value": "lab.example.com",
+                "ports": [443],
+            }
+        ],
+        "roe": {"authorization_statement": "lab", "environment": "isolated_lab"},
+        "budget": {"max_turns": 50},
+        "seed": 42,
+        "attack_version": "v20",
+    }
+    resp = client.post("/api/v1/missions", json=body, headers=auth_headers)
+    assert resp.status_code == 201, resp.text
+    mission_id = str(resp.json()["mission_id"])
+    resp = client.post(f"/api/v1/missions/{mission_id}/validate", json={}, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    return mission_id, auth_headers, {"Authorization": f"Bearer {token}"}
+
+
+def test_ws_endpoint_rejects_unauthenticated_and_bad_origin(
+    ws_client: Any, database: Database
+) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    mission_id, _headers, _bearer = _ws_setup(ws_client)
+    ws_client.cookies.clear()
+    with (
+        ws_client.websocket_connect(f"/ws/v1/missions/{mission_id}") as sock,
+        pytest.raises(WebSocketDisconnect) as exc,
+    ):
+        sock.receive_json()
+    assert exc.value.code == 4401
+
+    with (
+        ws_client.websocket_connect(
+            f"/ws/v1/missions/{mission_id}",
+            headers={"Origin": "http://evil.example"},
+        ) as sock,
+        pytest.raises(WebSocketDisconnect) as exc,
+    ):
+        sock.receive_json()
+    assert exc.value.code == 4403
+
+
+def test_ws_endpoint_replay_filtered_and_live_tail(ws_client: Any, database: Database) -> None:
+    from sekira.platform.persistence import append_event
+    from sekira.platform.persistence.ulid import new_id
+
+    mission_id, _headers, bearer = _ws_setup(ws_client)
+    with ws_client.websocket_connect(
+        f"/ws/v1/missions/{mission_id}",
+        headers={**bearer, "Origin": "http://localhost:5173"},
+    ) as sock:
+        hello = sock.receive_json()
+        assert hello["kind"] == "hello"
+        assert hello["last_seq_available"] >= 2
+        assert hello["state_version"] >= 1
+
+        sock.send_json({"type": "ping", "request_id": "ping-1"})
+        assert sock.receive_json() == {"kind": "pong", "request_id": "ping-1"}
+
+        # Unknown/invalid command returns the shared error envelope.
+        sock.send_json({"type": "nope", "request_id": "bad-1"})
+        error = sock.receive_json()
+        assert error["kind"] == "error"
+        assert error["request_id"] == "bad-1"
+        assert error["error"]["code"] == "VALIDATION_ERROR"
+
+        # Filtered replay: only mission.status_changed events.
+        sock.send_json(
+            {
+                "type": "subscribe",
+                "request_id": "sub-1",
+                "since_seq": 0,
+                "types": ["mission.status_changed"],
+            }
+        )
+        replayed = sock.receive_json()
+        assert replayed["kind"] == "event"
+        assert replayed["type"] == "mission.status_changed"
+
+        # Live tail after subscribe: new DB event is delivered in order and
+        # duplicate event_ids are ignored.
+        with database.transaction() as session:
+            appended = append_event(
+                session,
+                mission_id=mission_id,
+                type="mission.status_changed",
+                payload={"from": "SCOPED", "to": "RUNNING", "reason": "live"},
+                state_version=2,
+                actor={"kind": "leader", "id": "leader_test"},
+                correlation_id=new_id("corr"),
+            )
+
+    # Fresh connection subscribed at the head receives the live event.
+    with ws_client.websocket_connect(
+        f"/ws/v1/missions/{mission_id}",
+        headers={**bearer, "Origin": "http://localhost:5173"},
+    ) as sock2:
+        hello2 = sock2.receive_json()
+        assert hello2["last_seq_available"] == appended.seq
+        sock2.send_json(
+            {
+                "type": "subscribe",
+                "request_id": "sub-live",
+                "since_seq": appended.seq,
+            }
+        )
+        with database.transaction() as session:
+            live_event = append_event(
+                session,
+                mission_id=mission_id,
+                type="mission.status_changed",
+                payload={"from": "SCOPED", "to": "RUNNING", "reason": "live-2"},
+                state_version=3,
+                actor={"kind": "leader", "id": "leader_test"},
+                correlation_id=new_id("corr"),
+            )
+        live = sock2.receive_json()
+        assert live["kind"] == "event"
+        assert live["event_id"] == live_event.event_id
+        assert live["payload"]["reason"] == "live-2"
+
+
+def test_ws_endpoint_missing_mission_closes_4403(ws_client: Any, database: Database) -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    _mission_id, _headers, bearer = _ws_setup(ws_client)
+    with (
+        ws_client.websocket_connect("/ws/v1/missions/mis_missing", headers=bearer) as sock,
+        pytest.raises(WebSocketDisconnect) as exc,
+    ):
+        sock.receive_json()
+    assert exc.value.code == 4403

@@ -8,6 +8,7 @@ from sqlalchemy import create_engine, pool
 
 from sekira.modules.mission.adapters import models as mission_models  # noqa: F401
 from sekira.platform.persistence import models as platform_models  # noqa: F401
+from sekira.platform.persistence import verification_models  # noqa: F401
 from sekira.platform.persistence.db import Base
 
 config = context.config

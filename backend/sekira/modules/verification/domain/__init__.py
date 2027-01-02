@@ -7,6 +7,7 @@ Fail-closed: any layer error → REJECT.
 from __future__ import annotations
 
 import re
+import weakref
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -51,19 +52,58 @@ class Verdict:
     retryable: bool = False
     feedback_for_planner: str | None = None
     details: dict[str, Any] = field(default_factory=dict)
+    verification_id: str = ""
+    phase: str = "pre"
+    action_id: str = ""
+    attempt_id: str | None = None
+    evidence_refs: list[str] = field(default_factory=list)
+    latency_ms: int = 0
+
+    def with_identity(
+        self,
+        *,
+        verification_id: str,
+        action_id: str,
+        phase: str = "pre",
+        attempt_id: str | None = None,
+        evidence_refs: list[str] | None = None,
+        latency_ms: int = 0,
+    ) -> Verdict:
+        """Return a copy carrying persistence/contract identity fields."""
+        return Verdict(
+            verdict=self.verdict,
+            code=self.code,
+            message=self.message,
+            layer=self.layer,
+            state_version=self.state_version,
+            retryable=self.retryable,
+            feedback_for_planner=self.feedback_for_planner,
+            details=dict(self.details),
+            verification_id=verification_id,
+            phase=phase,
+            action_id=action_id,
+            attempt_id=attempt_id,
+            evidence_refs=list(evidence_refs or []),
+            latency_ms=latency_ms,
+        )
 
     def to_contract(self) -> dict[str, Any]:
-        """Shape matching `Verdict` contract in sekira.schema.json (phase=pre)."""
+        """Shape matching `Verdict` contract in sekira.schema.json."""
         result: dict[str, Any] = {
-            "verdict": self.verdict,
-            "code": self.code,
-            "message": self.message,
+            "verification_id": self.verification_id or "vd_pending",
+            "phase": self.phase,
+            "action_id": self.action_id or "act_pending",
+            "attempt_id": self.attempt_id,
             "layer": self.layer,
+            "verdict": self.verdict,
+            "code": self.code or "OK",
+            "message": self.message,
             "state_version": self.state_version,
             "retryable": self.retryable,
+            "feedback_for_planner": self.feedback_for_planner,
+            "evidence_refs": list(self.evidence_refs),
+            "latency_ms": self.latency_ms,
         }
-        if self.feedback_for_planner is not None:
-            result["feedback_for_planner"] = self.feedback_for_planner
         return result
 
 
@@ -127,7 +167,7 @@ class V0Structural:
             )
         return Verdict(
             verdict="PASS",
-            code="",
+            code="STRUCTURE_OK",
             message="structural checks passed",
             layer=self.layer_name,
             state_version=state_version,
@@ -183,7 +223,7 @@ class V1PolicyScope:
             )
         return Verdict(
             verdict="PASS",
-            code="",
+            code="SCOPE_OK",
             message="in scope, no approval needed",
             layer=self.layer_name,
             state_version=state_version,
@@ -220,7 +260,7 @@ class V2Precondition:
             )
         return Verdict(
             verdict="PASS",
-            code="",
+            code="PRECONDITION_OK",
             message="preconditions met",
             layer=self.layer_name,
             state_version=state_version,
@@ -256,7 +296,7 @@ class V3Preflight:
             )
         return Verdict(
             verdict="PASS",
-            code="",
+            code="PREFLIGHT_OK",
             message="preflight ok",
             layer=self.layer_name,
             state_version=state_version,
@@ -266,6 +306,22 @@ class V3Preflight:
 # ---------------------------------------------------------------------------
 # Cascade runner (with state_version + scope_version cache key)
 # ---------------------------------------------------------------------------
+
+
+_ACTIVE_RUNNERS: weakref.WeakSet[CascadeRunner] = weakref.WeakSet()
+
+
+def invalidate_scope_caches(scope_version: int | None = None) -> int:
+    """Boundary hook: invalidate active cascade caches after a scope change.
+
+    Called by the mission scope-decision service; tests can also call it
+    directly. Returning the number of entries removed keeps the hook
+    observable without exposing runner internals.
+    """
+    removed = 0
+    for runner in list(_ACTIVE_RUNNERS):
+        removed += runner.invalidate(scope_version)
+    return removed
 
 
 class CascadeRunner:
@@ -285,6 +341,7 @@ class CascadeRunner:
     ) -> None:
         self._layers: list[VerifierLayer] = [v0, v1, v2, v3]
         self._cache: dict[tuple[str, int, int], Verdict] = {}
+        _ACTIVE_RUNNERS.add(self)
 
     def run(
         self,
@@ -301,15 +358,12 @@ class CascadeRunner:
         for layer in self._layers:
             result = layer.check(action, state_version, scope_version)
             if result.verdict != "PASS":
-                self._cache[cache_key] = result
-                return result
-            # REQUIRE_APPROVAL: cache it, stop before remaining layers
-            if result.verdict == "REQUIRE_APPROVAL":
+                # Covers REJECT / REQUIRE_APPROVAL: stop before remaining layers.
                 self._cache[cache_key] = result
                 return result
         passed = Verdict(
             verdict="PASS",
-            code="",
+            code="ALL_LAYERS_PASSED",
             message="all layers passed",
             layer="V3",
             state_version=state_version,
@@ -317,10 +371,12 @@ class CascadeRunner:
         self._cache[cache_key] = passed
         return passed
 
-    def invalidate(self, scope_version: int) -> None:
-        """Drop all cache entries for a given scope_version."""
-        for key in [k for k in self._cache if k[2] == scope_version]:
+    def invalidate(self, scope_version: int | None = None) -> int:
+        """Drop cache entries for a scope_version (None = all entries)."""
+        keys = [k for k in self._cache if scope_version is None or k[2] == scope_version]
+        for key in keys:
             del self._cache[key]
+        return len(keys)
 
 
 # ---------------------------------------------------------------------------

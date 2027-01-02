@@ -1,14 +1,15 @@
 /**
  * Kill switch panel (issue #35, frontend.md §5.9): always visible and
- * requires confirmation, for global scope and per-mission abort. Waits for
- * the server response and shows cleanup status.
+ * requires confirmation + step-up re-auth for global scope and per-mission
+ * abort. Waits for the server response and shows cleanup status.
  */
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import type { ApiClient } from "@/shared/api/client";
 import { formatApiError } from "@/shared/api/errors";
 import type { MissionStatus } from "@/shared/contracts/generated";
 import { abortMission } from "@/features/mission/api";
+import { requestReauth } from "@/features/approvals/api";
 
 import { killSwitchAll, type KillSwitchAllResult } from "./api";
 
@@ -31,8 +32,10 @@ export function KillSwitchPanel({
   cleanupStatus,
   onUpdated,
 }: Props) {
+  const passwordId = useId();
   const [confirmScope, setConfirmScope] = useState<Scope | null>(null);
   const [reason, setReason] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -40,7 +43,14 @@ export function KillSwitchPanel({
   function open(scope: Scope) {
     setError(null);
     setReason("");
+    setPassword("");
     setConfirmScope(scope);
+  }
+
+  function close() {
+    if (busy) return;
+    setConfirmScope(null);
+    setPassword("");
   }
 
   async function handleConfirm(e: FormEvent) {
@@ -50,8 +60,11 @@ export function KillSwitchPanel({
     setError(null);
     try {
       const auditReason = reason.trim() || "leader kill switch";
+      // Step-up re-auth: one-time token is requested for this confirm only.
+      const reauth = await requestReauth(client, password);
+      const token = reauth.re_auth_token;
       if (confirmScope === "mission") {
-        const res = (await abortMission(client, missionId, auditReason)) as unknown as {
+        const res = (await abortMission(client, missionId, auditReason, token)) as unknown as {
           status?: string;
           state_version?: number;
         };
@@ -61,7 +74,7 @@ export function KillSwitchPanel({
           }.`,
         );
       } else {
-        const res: KillSwitchAllResult = await killSwitchAll(client, auditReason);
+        const res: KillSwitchAllResult = await killSwitchAll(client, auditReason, token);
         const ids = res.aborted_mission_ids ?? res.affected?.map((a) => a.mission_id) ?? [];
         const count = res.count ?? ids.length;
         setResult(
@@ -71,6 +84,7 @@ export function KillSwitchPanel({
         );
       }
       setConfirmScope(null);
+      setPassword("");
       onUpdated?.();
     } catch (err) {
       setError(formatApiError(err));
@@ -145,7 +159,7 @@ export function KillSwitchPanel({
             justifyContent: "center",
             zIndex: 70,
           }}
-          onClick={busy ? undefined : () => setConfirmScope(null)}
+          onClick={close}
         >
           <form
             onSubmit={(e) => void handleConfirm(e)}
@@ -181,6 +195,17 @@ export function KillSwitchPanel({
               disabled={busy}
               maxLength={500}
             />
+            <label htmlFor={passwordId} style={{ color: "var(--sekira-light-2)" }}>
+              Password Leader (step-up re-auth)
+            </label>
+            <input
+              id={passwordId}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+            />
             {error && (
               <p
                 role="alert"
@@ -193,7 +218,7 @@ export function KillSwitchPanel({
             <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
               <button
                 type="button"
-                onClick={() => setConfirmScope(null)}
+                onClick={close}
                 disabled={busy}
                 style={{ color: "var(--sekira-light-2)", background: "none" }}
               >
@@ -202,7 +227,7 @@ export function KillSwitchPanel({
               <button
                 type="submit"
                 data-testid="confirm-kill-switch"
-                disabled={busy}
+                disabled={busy || password.trim().length === 0}
                 style={{ background: "var(--sekira-status-danger)", color: "white" }}
               >
                 {busy ? "Menunggu server…" : "Konfirmasi kill switch"}

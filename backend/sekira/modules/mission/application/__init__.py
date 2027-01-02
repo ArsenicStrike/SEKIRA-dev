@@ -1239,6 +1239,12 @@ class ScopeService:
             )
         mission.last_event_seq = last_seq(session, mission_id)
         session.flush()
+        if approve:
+            # Boundary-safe invalidation hook (issue #39): scope change makes
+            # previously cached verification verdicts stale.
+            from sekira.modules.verification import invalidate_scope_caches
+
+            invalidate_scope_caches()
         return {
             "proposal_id": proposal_id,
             "approval_id": approval.approval_id,

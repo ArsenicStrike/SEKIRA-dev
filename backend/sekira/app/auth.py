@@ -1,9 +1,9 @@
 """Auth router: Leader session login/logout, step-up re-auth, CSRF middleware (issue #26).
 
-Wired into `create_app` in main.py. Uses the PostgresSessionStore (created in
-main.py) so multi-process deployments share sessions. Re-auth tokens use an
-in-memory single-use store for now — upgrade path: Postgres `reauth_tokens`
-table (see migration 0002) before multi-worker deploy.
+Wired into `create_app` in main.py. Uses the PostgresSessionStore and
+PostgresReauthStore created in main.py so multi-process deployments share
+sessions and single-use re-auth tokens. The in-memory re-auth store remains
+only as a test/direct-factory fallback.
 """
 
 from __future__ import annotations
@@ -44,11 +44,7 @@ def _now() -> datetime:
 
 
 class InMemoryReauthStore:
-    """Single-use, short-TTL re-auth token store (in-process).
-
-    ponytail: sufficient for single-process dev/test; upgrade to the
-    Postgres `reauth_tokens` table (migration 0002) before multi-worker deploy.
-    """
+    """Single-use, short-TTL re-auth token store (in-process test fallback)."""
 
     def __init__(self) -> None:
         self._tokens: dict[str, tuple[str, int, bool]] = {}
@@ -196,9 +192,9 @@ def create_auth_router(
         valid = _reauth_store.consume(body.re_auth_token, record.leader_id)
         return {"valid": valid}
 
-    # ------------------------------------------------- require_auth (P1 #33)
-    # Exposed for use by future mission routes; not wired into any route yet.
-    # When Phase B lands, mission endpoints will call `Depends(require_leader_session)`.
+    # ------------------------------------------- require_leader_session helper
+    # Exposed for route dependencies; the global AuthMiddleware already
+    # authenticates /api/v1 requests from session cookie or bearer token.
 
     def require_leader_session(
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
