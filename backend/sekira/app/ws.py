@@ -16,6 +16,8 @@ from typing import Any
 from sqlalchemy import select
 
 from sekira.platform.contracts.errors import PersistedStateConflict, SekiraDomainError
+from sekira.platform.observability.request_id import request_id_scope
+from sekira.platform.persistence.audit import record_mutation_audit
 from sekira.platform.persistence.db import Database
 from sekira.platform.persistence.models import EventRow
 from sekira.platform.security import ReauthTokenStore
@@ -201,20 +203,46 @@ class WsGateway:
                     details={"reason": "reauth_invalid"},
                 )
 
+        audit_path = f"/ws/v1/missions/{mission_id}"
         try:
             with self._db.session() as session:
                 tx = session.begin()
                 try:
-                    service.approval_decision(
+                    with request_id_scope(request_id):
+                        service.approval_decision(
+                            session,
+                            leader_id=leader_id,
+                            approval_id=approval_id,
+                            decision=decision,
+                            reason=reason,
+                            action_fingerprint=command.get("action_fingerprint"),
+                        )
+                    record_mutation_audit(
                         session,
-                        leader_id=leader_id,
-                        approval_id=approval_id,
-                        decision=decision,
-                        reason=reason,
-                        action_fingerprint=command.get("action_fingerprint"),
+                        request_id=request_id,
+                        actor_kind="leader",
+                        actor_id=leader_id,
+                        method="WS",
+                        path=audit_path,
+                        ip=None,
+                        status_code=200,
+                        result="success",
+                        mission_id=mission_id,
                     )
                     tx.commit()
                 except PersistedStateConflict:
+                    record_mutation_audit(
+                        session,
+                        request_id=request_id,
+                        actor_kind="leader",
+                        actor_id=leader_id,
+                        method="WS",
+                        path=audit_path,
+                        ip=None,
+                        status_code=409,
+                        result="client_error",
+                        mission_id=mission_id,
+                    )
                     tx.commit()
                     raise
                 except Exception:

@@ -23,7 +23,7 @@ from sekira.platform.contracts.errors import (
 )
 from sekira.platform.persistence.db import Database
 from sekira.platform.persistence.mission_models import ApprovalRow
-from sekira.platform.persistence.models import EventRow
+from sekira.platform.persistence.models import AuditLogRow, EventRow
 from sekira.platform.persistence.ulid import new_id
 from sekira.platform.security.application import PostgresReauthStore
 
@@ -406,6 +406,21 @@ def test_ws_approval_decision_requires_step_up_and_matches_rest(
     )
     assert ok["kind"] == "event"
     assert ok["type"] == "approval.decided"
+    with database.session() as session:
+        audit = session.get(AuditLogRow, "req_ok")
+        assert audit is not None
+        assert audit.actor_kind == "leader"
+        assert audit.actor_id == leader_id
+        assert audit.method == "WS"
+        assert audit.result == "success"
+        assert audit.mission_id == mission_id
+        decided_event = session.execute(
+            select(EventRow).where(
+                EventRow.mission_id == mission_id,
+                EventRow.type == "approval.decided",
+            )
+        ).scalar_one()
+        assert decided_event.actor["request_id"] == "req_ok"
     proposals = client.get(
         f"/api/v1/missions/{mission_id}/scope/proposals", headers=headers
     ).json()["proposals"]

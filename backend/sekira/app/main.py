@@ -11,13 +11,26 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from sekira import __version__
-from sekira.app.auth import AuthMiddleware, CsrfMiddleware, create_auth_router
+from sekira.app.auth import (
+    MUTATING_METHODS,
+    AuthMiddleware,
+    CsrfMiddleware,
+    create_auth_router,
+)
 from sekira.app.config import Settings, get_settings
+from sekira.app.redaction import ResponseRedactionMiddleware
 from sekira.platform.contracts.errors import SekiraDomainError, make_envelope
+from sekira.platform.observability.logging_redaction import install_redacting_filter
 from sekira.platform.observability.request_id import current_request_id, new_request_id
+from sekira.platform.persistence.audit import record_mutation_audit
 from sekira.platform.security.application import (
     PostgresReauthStore,
     PostgresSessionStore,
+)
+from sekira.platform.security.redaction import (
+    query_has_credentials,
+    redact_sensitive_data,
+    redact_text,
 )
 
 
@@ -26,11 +39,14 @@ def _envelope_response(
     code: str,
     message: str,
     details: dict[str, Any] | None = None,
+    retryable: bool = False,
 ) -> JSONResponse:
     req_id = current_request_id()
     return JSONResponse(
         status_code=status_code,
-        content=make_envelope(code, message, req_id, details=details).to_body(),
+        content=make_envelope(
+            code, message, req_id, retryable=retryable, details=details
+        ).to_body(),
     )
 
 
@@ -57,40 +73,100 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.reauth_store = reauth_store
 
     # Middleware stack: Starlette treats the last-added middleware as
-    # outermost. Register CSRF + Auth first, then request_id last so the
-    # contextvar is set before auth/CSRF/route handlers run.
+    # outermost. Register CSRF + Auth first, then response redaction, then
+    # request_id last so the contextvar is set before auth/CSRF/route handlers.
     request_logger = logging.getLogger("sekira.request")
+    audit_logger = logging.getLogger("sekira.audit")
+    for logger_name in ("sekira", "sekira.request", "sekira.audit"):
+        install_redacting_filter(logging.getLogger(logger_name))
     app.add_middleware(CsrfMiddleware, session_store=session_store)
     app.add_middleware(AuthMiddleware, session_store=session_store)
+    app.add_middleware(ResponseRedactionMiddleware)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next: Any) -> Any:
-        new_request_id()
+        request_id = new_request_id()
         started = time.perf_counter()
-        response = await call_next(request)
-        record = getattr(request.state, "session_record", None)
-        actor = getattr(record, "leader_id", None)
-        client = request.client
-        status_code = response.status_code
-        result = (
-            "success"
-            if status_code < 400
-            else ("client_error" if status_code < 500 else "server_error")
-        )
-        request_logger.info(
-            "request",
-            extra={
-                "request_id": current_request_id(),
+
+        def _finish(response: Any) -> Any:
+            record = getattr(request.state, "session_record", None)
+            explicit_actor = getattr(request.state, "audit_actor", None)
+            if isinstance(explicit_actor, str) and explicit_actor:
+                actor_kind = "leader" if explicit_actor.startswith("leader_") else "system"
+                actor_id = explicit_actor
+            elif record is not None:
+                actor_kind = "leader"
+                actor_id = str(getattr(record, "leader_id", "unknown"))
+            else:
+                actor_kind = "anonymous"
+                actor_id = "unknown"
+            client = request.client
+            ip = client.host if client is not None else None
+            status_code = response.status_code
+            result = (
+                "success"
+                if status_code < 400
+                else ("client_error" if status_code < 500 else "server_error")
+            )
+            audit_fields = {
+                "request_id": request_id,
                 "method": request.method,
-                "path": request.url.path,  # never query string/body/headers
+                "path": redact_text(request.url.path),
                 "status": status_code,
                 "result": result,
-                "actor": actor,
-                "ip": client.host if client is not None else None,
-                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
-            },
-        )
-        return response
+                "actor_kind": actor_kind,
+                "actor": actor_id,
+                "ip": ip,
+            }
+            request_logger.info(
+                "request",
+                extra={
+                    **audit_fields,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
+            if request.method.upper() not in MUTATING_METHODS:
+                return response
+            audit_logger.info("mutation_audit", extra=audit_fields)
+            if getattr(request.state, "audit_recorded_request_id", None) == request_id:
+                return response
+            mission_id = request.path_params.get("mission_id")
+            try:
+                with database.transaction() as audit_session:
+                    record_mutation_audit(
+                        audit_session,
+                        request_id=request_id,
+                        actor_kind=actor_kind,
+                        actor_id=actor_id,
+                        method=request.method,
+                        path=request.url.path,
+                        ip=ip,
+                        status_code=status_code,
+                        result=result,
+                        mission_id=str(mission_id) if mission_id else None,
+                    )
+            except Exception:
+                logging.getLogger("sekira").exception(
+                    "mutation audit persistence failed", extra={"request_id": request_id}
+                )
+                return _envelope_response(
+                    503,
+                    "DEPENDENCY_UNAVAILABLE",
+                    "mutation audit unavailable; request rejected fail-closed",
+                    retryable=True,
+                )
+            return response
+
+        if query_has_credentials(request.query_params):
+            response = _envelope_response(
+                400,
+                "VALIDATION_ERROR",
+                "credentials are not allowed in the query string",
+                {"reason": "credential_in_query"},
+            )
+            return _finish(response)
+        response = await call_next(request)
+        return _finish(response)
 
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
@@ -105,8 +181,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def validation_error_handler(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
+        safe_errors: list[dict[str, Any]] = []
+        for error in exc.errors()[:5]:
+            cleaned = {
+                key: value for key, value in error.items() if key not in {"input", "url", "ctx"}
+            }
+            redacted = redact_sensitive_data(cleaned)
+            safe_errors.append(redacted if isinstance(redacted, dict) else {})
         return _envelope_response(
-            400, "VALIDATION_ERROR", "request validation failed", {"errors": exc.errors()[:5]}
+            400, "VALIDATION_ERROR", "request validation failed", {"errors": safe_errors}
         )
 
     @app.exception_handler(Exception)

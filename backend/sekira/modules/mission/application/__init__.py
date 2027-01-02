@@ -38,6 +38,7 @@ from sekira.platform.persistence.mission_models import (
     ScopeRuleRow,
 )
 from sekira.platform.persistence.ulid import new_id
+from sekira.platform.security.redaction import redact_sensitive_data, redact_text
 
 
 def _now() -> datetime:
@@ -52,7 +53,7 @@ def _get_mission(session: Session, mission_id: str) -> MissionRow:
 
 
 def _actor(leader_id: str, _request_id: str) -> dict[str, Any]:
-    return {"kind": "leader", "id": leader_id}
+    return {"kind": "leader", "id": leader_id, "request_id": _request_id}
 
 
 def _append_status_event(
@@ -249,15 +250,16 @@ class MissionService:
         budget_limits = BudgetValidator.normalize_limits(body.get("budget"))
         mission_id = new_id("mis")
         now = _now()
+        description = body.get("description")
         mission = MissionRow(
             mission_id=mission_id,
-            name=body.get("name", "Untitled"),
-            description=body.get("description"),
-            labels=body.get("labels", {}),
+            name=redact_text(str(body.get("name", "Untitled"))),
+            description=redact_text(description) if isinstance(description, str) else description,
+            labels=redact_sensitive_data(body.get("labels", {})),
             status="DRAFT",
             state_version=0,
             scope_version=0,
-            roe=body.get("roe", {}),
+            roe=redact_sensitive_data(body.get("roe", {})),
             budget=budget_limits,
             profile=body.get("profile", "coverage"),
             seed=body.get("seed", 0),
@@ -282,14 +284,19 @@ class MissionService:
         session.add(budget_row)
 
         if objective:
+            objective_description = objective.get("description")
             session.add(
                 ObjectiveRow(
                     objective_id=objective.get("objective_id", new_id("obj")),
                     mission_id=mission_id,
                     parent_id=objective.get("parent_id"),
-                    title=objective.get("title", ""),
-                    description=objective.get("description"),
-                    exit_condition=objective.get("exit_condition", {}),
+                    title=redact_text(str(objective.get("title", ""))),
+                    description=(
+                        redact_text(objective_description)
+                        if isinstance(objective_description, str)
+                        else objective_description
+                    ),
+                    exit_condition=redact_sensitive_data(objective.get("exit_condition", {})),
                     status=objective.get("status", "ACTIVE"),
                     evidence_refs=objective.get("evidence_refs", []),
                     created_at=now,
@@ -541,6 +548,7 @@ class MissionService:
         reason: str = "",
     ) -> dict[str, Any]:
         row = _get_mission(session, mission_id)
+        reason = redact_text(reason)
         if MissionState.is_terminal(row.status):
             return {
                 "mission_id": mission_id,
@@ -580,6 +588,7 @@ class MissionService:
     ) -> dict[str, Any]:
         """Abort every non-terminal, non-ABORTING mission. Idempotent:
         already-ABORTING or terminal missions are skipped without error."""
+        reason = redact_text(reason)
         candidates = [
             "DRAFT",
             "SCOPED",
@@ -687,6 +696,7 @@ class GuidanceService:
         if mission.status in ("DRAFT", "ABORTING", "COMPLETED", "FAILED", "ABORTED"):
             raise StateConflictError(f"guidance not allowed while mission is {mission.status}")
         content, applies_to = GuidanceValidator.validate(body)
+        content = redact_sensitive_data(content)
         now = _now()
         actor = _actor(leader_id, current_request_id())
         guidance_id = new_id("guid")
@@ -812,6 +822,7 @@ class BudgetService:
         reason: str = "",
     ) -> dict[str, Any]:
         mission = _get_mission(session, mission_id)
+        reason = redact_text(reason)
         delta = BudgetValidator.validate_delta(usage)
         row = (
             session.execute(
@@ -982,6 +993,9 @@ class ScopeService:
             raise
         # A diff that shrinks below one allow rule is rejected by validator above.
 
+        diff = redact_sensitive_data(diff)
+        rationale_raw = body.get("rationale")
+        rationale = redact_text(rationale_raw) if isinstance(rationale_raw, str) else rationale_raw
         now = _now()
         expires_at_raw = body.get("expires_at")
         expires_at = (
@@ -1010,7 +1024,7 @@ class ScopeService:
                 mission_id=mission_id,
                 base_scope_version=base_version,
                 diff=diff,
-                rationale=body.get("rationale"),
+                rationale=rationale,
                 requested_by=actor,
                 status="PENDING",
                 approval_id=approval_id,
@@ -1075,6 +1089,7 @@ class ScopeService:
     ) -> dict[str, Any]:
         mission = _get_mission(session, mission_id)
         proposal = _get_proposal(session, mission_id, proposal_id)
+        reason = redact_text(reason)
         now = _now()
 
         if proposal.status != "PENDING":
@@ -1286,6 +1301,7 @@ class ScopeService:
         approval = session.get(ApprovalRow, approval_id)
         if approval is None:
             raise NotFoundError(f"approval not found: {approval_id}")
+        reason = redact_text(reason)
         if decision == "reject":
             decision = "deny"
         if decision not in ("approve", "deny"):

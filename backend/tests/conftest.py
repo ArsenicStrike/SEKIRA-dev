@@ -76,7 +76,7 @@ def database(database_url: str) -> Iterator[Database]:
             text(
                 "TRUNCATE missions, objectives, scope_rules, scope_proposals, "
                 "approvals, events, outbox, "
-                "idempotency_keys, leader_sessions, reauth_tokens, verdicts "
+                "idempotency_keys, leader_sessions, reauth_tokens, verdicts, audit_logs "
                 "RESTART IDENTITY CASCADE"
             )
         )

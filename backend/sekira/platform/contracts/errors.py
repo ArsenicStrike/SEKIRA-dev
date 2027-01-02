@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from sekira.platform.security.redaction import redact_sensitive_data, redact_text
+
 
 @dataclass(frozen=True)
 class ErrorEnvelope:
@@ -42,12 +44,13 @@ def make_envelope(
     retryable: bool = False,
     details: dict[str, Any] | None = None,
 ) -> ErrorEnvelope:
+    safe_details = redact_sensitive_data(details) if details else {}
     return ErrorEnvelope(
         code=code,
-        message=message,
+        message=redact_text(message),
         request_id=request_id,
         retryable=retryable,
-        details=details or {},
+        details=safe_details if isinstance(safe_details, dict) else {},
     )
 
 
