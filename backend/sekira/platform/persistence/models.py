@@ -65,6 +65,8 @@ class EventRow(Base):
         def _ts(dt: datetime | None) -> str | None:
             return _format_timestamp(dt) if dt else None
 
+        from sekira.platform.security.redaction import redact_sensitive_data
+
         return {
             "kind": "event",
             "event_id": self.event_id,
@@ -73,11 +75,11 @@ class EventRow(Base):
             "type": self.type,
             "version": self.version,
             "occurred_at": _ts(self.occurred_at),
-            "actor": self.actor,
+            "actor": redact_sensitive_data(self.actor),
             "causation_id": self.causation_id,
             "correlation_id": self.correlation_id,
             "state_version": self.state_version,
-            "payload": self.payload,
+            "payload": redact_sensitive_data(self.payload),
             "prev_event_hash": self.prev_event_hash,
             "event_hash": self.event_hash,
         }
@@ -125,3 +127,32 @@ class IdempotencyKeyRow(Base):
     status_code: Mapped[int] = mapped_column(Integer, nullable=False)
     response_body: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AuditLogRow(Base):
+    """Append-only mutation audit row (actor, request_id, IP, result; issue #36)."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        CheckConstraint(
+            "result IN ('success','client_error','server_error')",
+            name="ck_audit_logs_result",
+        ),
+        CheckConstraint("status_code >= 100 AND status_code <= 599", name="ck_audit_status_code"),
+        CheckConstraint("length(btrim(actor_id)) > 0", name="ck_audit_actor_id_non_empty"),
+        CheckConstraint("length(btrim(path)) > 0", name="ck_audit_path_non_empty"),
+        Index("ix_audit_logs_occurred_at", "occurred_at"),
+        Index("ix_audit_logs_mission_id", "mission_id"),
+        Index("ix_audit_logs_actor_id", "actor_id"),
+    )
+
+    request_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    actor_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    method: Mapped[str] = mapped_column(String(16), nullable=False)
+    path: Mapped[str] = mapped_column(String(512), nullable=False)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    result: Mapped[str] = mapped_column(String(16), nullable=False)
+    mission_id: Mapped[str | None] = mapped_column(String(128), nullable=True)

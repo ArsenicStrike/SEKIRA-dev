@@ -431,6 +431,7 @@ Aturan transparansi vs keamanan:
 | Konsistensi | PostgreSQL kuat; proyeksi eventually consistent; UI menampilkan `state_version` |
 | Replay | Event log + hash chain cukup untuk audit dan rebuild proyeksi |
 | Retensi | Event/finding mengikuti kebijakan mission; artefak mentah dapat dihapus setelah retensi, metadata+hash tetap |
-| Enkripsi | Secret tidak di event/DB mentah; gunakan secret reference; field sensitif dienkripsi at-rest |
+| Enkripsi | Secret tidak di event/DB mentah; gunakan secret reference (`secretref://<provider>/<name>`); field sensitif dienkripsi at-rest |
+| Redaksi | Payload event, log, error, dan respons API diredaksi server-side; `sensitivity` (`internal`/`restricted`/`secret-redacted`) menentukan masking per peran; mutasi dicatat di `audit_logs` + actor event membawa `request_id` |
 | Migrasi | Migration berversi; event schema backward-compatible (pembaca abaikan field tambahan) |
 | Backup | PostgreSQL + object store wajib; Redis/Neo4j tidak (rebuild) |

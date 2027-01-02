@@ -94,12 +94,13 @@ def create_auth_router(
     # ------------------------------------------------------------------ login
 
     @router.post("/auth/session")
-    async def login(body: _Body) -> Any:
+    async def login(request: Request, body: _Body) -> Any:
         if not verify_leader_password(cfg.leader_password.get_secret_value(), body.password):
             raise UnauthenticatedError("invalid Leader credentials", {"reason": "bad_password"})
 
         session_id = new_session_id()
         leader_id = f"leader_{cfg.leader_username}"
+        request.state.audit_actor = leader_id
         now = _now()
         expires = now + timedelta(seconds=cfg.session_ttl_seconds)
         token = build_bearer_token(cfg.session_secret.get_secret_value(), leader_id, session_id)
@@ -149,6 +150,9 @@ def create_auth_router(
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> _StarletteResponse:
         if session:
+            record = session_store.get(session)
+            if record is not None:
+                request.state.audit_actor = record.leader_id
             session_store.revoke(session)
         response = JSONResponse(status_code=204, content=None)
         response.delete_cookie(SESSION_COOKIE)
@@ -168,6 +172,7 @@ def create_auth_router(
         if record is None:
             raise UnauthenticatedError("re-auth requires an active session")
         leader_id = record.leader_id
+        request.state.audit_actor = leader_id
         token = build_reauth_token(
             cfg.session_secret.get_secret_value(),
             leader_id,
@@ -189,6 +194,7 @@ def create_auth_router(
         record = _resolve_session(request, session_store)
         if record is None:
             raise UnauthenticatedError("reauth check requires an active session")
+        request.state.audit_actor = record.leader_id
         valid = _reauth_store.consume(body.re_auth_token, record.leader_id)
         return {"valid": valid}
 

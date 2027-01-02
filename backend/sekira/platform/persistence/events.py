@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from sekira.platform.persistence.models import EventRow, OutboxRow
 from sekira.platform.persistence.ulid import new_id
+from sekira.platform.security.redaction import redact_sensitive_data
 
 
 @dataclass(frozen=True)
@@ -57,11 +58,11 @@ class EventRecord:
             "type": self.type,
             "version": self.version,
             "occurred_at": _format_timestamp(self.occurred_at),
-            "actor": self.actor,
+            "actor": redact_sensitive_data(self.actor),
             "causation_id": self.causation_id,
             "correlation_id": self.correlation_id,
             "state_version": self.state_version,
-            "payload": self.payload,
+            "payload": redact_sensitive_data(self.payload),
             "prev_event_hash": self.prev_event_hash,
             "event_hash": self.event_hash,
         }
@@ -133,6 +134,9 @@ def append_event(
     occurred = occurred_at or datetime.now(UTC)
     if occurred.tzinfo is None:
         occurred = occurred.replace(tzinfo=UTC)
+    # Secrets never enter the append-only event log / audit chain (issue #36).
+    payload = redact_sensitive_data(payload)
+    actor = redact_sensitive_data(actor)
     session.execute(
         text("SELECT pg_advisory_xact_lock(hashtext(:mission_id))"),
         {"mission_id": f"event-log:{mission_id}"},

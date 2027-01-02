@@ -1,5 +1,6 @@
 """Persistence layer: PostgreSQL SSOT, event log, outbox, and idempotency helpers."""
 
+from sekira.platform.persistence.audit import record_mutation_audit
 from sekira.platform.persistence.db import Base, Database
 from sekira.platform.persistence.events import (
     EventRecord,
@@ -28,6 +29,7 @@ __all__ = [
     "compute_event_hash",
     "last_seq",
     "lookup_idempotency",
+    "record_mutation_audit",
     "store_idempotency",
     "verify_event_chain",
 ]

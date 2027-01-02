@@ -40,6 +40,7 @@ export type IdPrefix =
   | 'vd'
   | 'evt';
 export type Hash = string;
+export type SecretRef = string;
 export type Sensitivity = 'internal' | 'restricted' | 'secret-redacted';
 export type MissionStatus =
   | 'DRAFT'
@@ -211,6 +212,7 @@ export interface Actor {
     | 'memory'
     | 'benchmark-runner';
   id: string;
+  request_id?: string;
 }
 export interface Error {
   code:

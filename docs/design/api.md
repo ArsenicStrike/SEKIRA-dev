@@ -303,4 +303,15 @@ membawa delta proyeksi sesuai kontrak payload di
   scope proposal, aktifkan `trusted-session`, abort/kill switch, approve aksi
   `critical`); gunakan `/auth/reauth` untuk `re_auth_token` sekali pakai.
   Approval `critical` via WS tanpa token valid ditolak `403 STEP_UP_REQUIRED`.
-- Semua request mutasi diaudit; field sensitif diredaksi server-side.
+- Semua request mutasi diaudit (`audit_logs`: actor, `request_id`, IP, hasil,
+  method/path, `mission_id`) dan event terkait membawa `request_id` di actor;
+  field sensitif diredaksi server-side pada log, error, event, dan respons.
+- Kredensial tidak boleh dikirim di query string (mis. `token`, `api_key`,
+  `re_auth_token`); request seperti itu ditolak `400 VALIDATION_ERROR`
+  (`details.reason=credential_in_query`) dan query tidak pernah dicatat di
+  access log.
+- Masking `sensitivity`: `restricted` hanya terlihat penuh oleh Leader,
+  `secret-redacted` selalu dimask; `/auth/session` dan `/auth/reauth`
+  dikecualikan untuk field token yang diterbitkan kontrak.
+- Command WS yang memutasi state (`approval.decision`) dicatat di `audit_logs`
+  dengan `request_id` command dan actor event memakai `request_id` yang sama.

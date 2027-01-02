@@ -7,12 +7,25 @@ values in logs (docs/design/api.md §6).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
 
 from sekira.platform.persistence.ulid import new_id
 
 _request_id: ContextVar[str | None] = ContextVar("sekira_request_id", default=None)
+
+
+@contextmanager
+def request_id_scope(request_id: str) -> Iterator[None]:
+    """Bind an externally supplied request/correlation id for nested work (WS)."""
+
+    token = _request_id.set(request_id)
+    try:
+        yield
+    finally:
+        _request_id.reset(token)
 
 
 def current_request_id() -> str:

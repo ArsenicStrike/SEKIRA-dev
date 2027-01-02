@@ -206,7 +206,32 @@ flowchart LR
 
 ## 8. Audit dan Kepatuhan
 
-- Audit trail = event append-only + hash chain + actor + `request_id` +
+- Audit trail = event append-only + hash chain + actor (`request_id` ikut di
+  actor event) + artefak ber-hash; temuan/laporan merujuk `evidence_id`.
+- Setiap request mutasi (`POST`/`PUT`/`PATCH`/`DELETE`) menulis baris
+  append-only `audit_logs` berisi `request_id`, actor, method/path, IP,
+  status, hasil, dan `mission_id` bila ada; kegagalan menulis audit →
+  `503 DEPENDENCY_UNAVAILABLE` (fail-closed). Event dan audit memakai
+  `request_id` yang sama. Mutasi berhasil lewat REST menulis audit di transaksi
+  yang sama dengan perubahan state; command WS `approval.decision` juga
+  menulis audit (`method=WS`) dan mengikat `request_id` command ke actor event.
+- Redaksi server-side diterapkan pada log (termasuk traceback dan field
+  access log), detail error/validasi, payload event sebelum hash/disimpan,
+  respons API JSON, dan nilai yang ditulis ke DB. Pola minimal: password,
+  bearer/basic authorization, cookie/set-cookie, API key (`api_key`,
+  `sk-...`, `AKIA...`, token GitHub/JWT), serta key sensitif (`re_auth_token`,
+  `csrf_token`, `secret`, `credential`). Tidak ada secret/token di query string:
+  request dengan parameter kredensial ditolak `400 VALIDATION_ERROR`
+  (`reason=credential_in_query`) dan query tidak pernah masuk access log.
+- `sensitivity` menentukan masking respons: `internal` tampil setelah redaksi
+  pola; `restricted` hanya terlihat penuh oleh peran `leader` dan dimask untuk
+  peran lain; `secret-redacted` selalu dimask. Endpoint penerbitan kredensial
+  (`/auth/session`, `/auth/reauth`) dikecualikan karena kontraknya memang
+  mengembalikan token baru ke pemanggil terautentikasi.
+- Secret reference kanonik: `secretref://<provider>/<name>` (validasi lewat
+  `SecretRef`); referensi aman disimpan/di-event dan tidak dimask, sedangkan
+  nilai secret mentah tidak pernah masuk DB/event/prompt.
+- Audit trail event append-only + hash chain + actor + `request_id` +
   artefak ber-hash; temuan/laporan merujuk `evidence_id`.
 - Retensi: audit trail lebih lama dari artefak mentah; metadata+hash tetap
   setelah artefak dihapus.

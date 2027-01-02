@@ -33,14 +33,17 @@ from sekira.platform.contracts.errors import (
     StateConflictError,
     StepUpRequiredError,
 )
+from sekira.platform.observability.request_id import current_request_id
 from sekira.platform.persistence import (
     IdempotencyConflict,
     lookup_idempotency,
+    record_mutation_audit,
     store_idempotency,
 )
 from sekira.platform.persistence.db import Database
 from sekira.platform.persistence.models import EventRow
 from sekira.platform.security import ReauthTokenStore
+from sekira.platform.security.redaction import redact_sensitive_data
 
 
 class AnyBody(BaseModel):
@@ -76,6 +79,39 @@ def _mission_id_for(result: dict[str, Any], request: Request) -> str | None:
     return str(value) if value is not None else None
 
 
+def _audit_actor(request: Request) -> tuple[str, str]:
+    explicit = getattr(request.state, "audit_actor", None)
+    if isinstance(explicit, str) and explicit:
+        return ("leader" if explicit.startswith("leader_") else "system", explicit)
+    record = getattr(request.state, "session_record", None)
+    if record is not None:
+        return ("leader", str(getattr(record, "leader_id", "unknown")))
+    return ("anonymous", "unknown")
+
+
+def _record_audit_in_tx(
+    session: Session,
+    request: Request,
+    *,
+    status_code: int,
+    mission_id: str | None,
+) -> None:
+    actor_kind, actor_id = _audit_actor(request)
+    client = request.client
+    record_mutation_audit(
+        session,
+        request_id=current_request_id(),
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        method=request.method,
+        path=request.url.path,
+        ip=client.host if client is not None else None,
+        status_code=status_code,
+        result="success",
+        mission_id=mission_id,
+    )
+
+
 async def _run_mutation(
     request: Request,
     db: Database,
@@ -93,7 +129,14 @@ async def _run_mutation(
             tx = session.begin()
             try:
                 result = operation(session)
+                _record_audit_in_tx(
+                    session,
+                    request,
+                    status_code=status_code,
+                    mission_id=_mission_id_for(result, request),
+                )
                 tx.commit()
+                request.state.audit_recorded_request_id = current_request_id()
                 return result
             except PersistedStateConflict:
                 if tx.is_active:
@@ -124,15 +167,24 @@ async def _run_mutation(
                             content=existing.response_body,
                         )
                     result = operation(session)
+                    mission_id = _mission_id_for(result, request)
+                    stored_body = redact_sensitive_data(result)
                     store_idempotency(
                         session,
                         key=key,
                         request_hash=request_hash,
-                        mission_id=_mission_id_for(result, request),
+                        mission_id=mission_id,
                         status_code=status_code,
-                        response_body=result,
+                        response_body=stored_body,
+                    )
+                    _record_audit_in_tx(
+                        session,
+                        request,
+                        status_code=status_code,
+                        mission_id=mission_id,
                     )
                     tx.commit()
+                    request.state.audit_recorded_request_id = current_request_id()
                     return result
                 except PersistedStateConflict:
                     # Domain expiry/invalidation side effects must be committed.
