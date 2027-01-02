@@ -9,7 +9,7 @@ penting yang hanya hidup di prompt/riwayat chat.
 
 | Store | Isi | Boleh hilang? | SSOT? |
 | --- | --- | --- | --- |
-| **PostgreSQL** | Mission, scope/rule/proposal, guidance, objective, plan, intent, hypothesis, turn, action, subtask, attempt, sandbox, session/input, lock, lease, verdict, evidence, fact, asset/relation, technique_instance, finding, reward, reflection, approval, report, event log, checkpoint, budget, lineage index | Tidak | Ya |
+| **PostgreSQL** | Mission, scope/rule/proposal, guidance, objective, plan, intent, hypothesis, turn, action, subtask, attempt, sandbox, session/input, lock, lease, verdict, evidence, fact, asset/relation, technique_instance, finding, reward, reflection, approval, report, event log, checkpoint, budget, lineage index, attack pack versions | Tidak | Ya |
 | **Object store** | `OutputArtifact`/artefak bukti (immutable, hash, redaksi) | Tidak sesuai retensi | Ya untuk artefak |
 | **Redis Streams** | Event bus, consumer group, wakeup, cache (bukan otoritas lock/lease) | Ya (rebuild) | Tidak |
 | **Neo4j** | Living attack graph (node/edge/atribut) | Ya (rebuild dari event) | Tidak |
@@ -83,6 +83,7 @@ yatim). Jika penulisan artefak gagal, aksi fail-closed dan bukti tidak sah.
 | **Summary** | Ringkasan memori proyeksi | `summary_id`, mission_id, scope (`mission/objective/episode`), content, source_event_ids, state_version, rebuildable |
 | **SearchStats** | Statistik search per turn | `stats_id`, mission_id, turn_id, candidates, expanded_nodes, depth, selected, created_at |
 | **ReportSection** | Bagian laporan | `section_id`, report_id, order, title, content_ref, evidence_refs |
+| **AttackPackVersion** | Library ATT&CK read-only berversi | `attack_version` (PK), name, schema_version, source_format (`stix/json`), checksum `sha256:...`, imported_by, imported_at, tactic_count, technique_count, tactics, techniques; append-only, perubahan = impor versi baru |
 
 Kontrak input Leader untuk mission ada di `MissionCreateRequest`: `objective`
 berisi `title` + `exit_condition` terstruktur (`fact` atau `evidence` dengan
@@ -161,6 +162,7 @@ khususnya (`/missions/{id}/memory`, `/missions/{id}/search-stats`, detail report
 | **Finding/Report** | Finding hanya dari Evidence (`CANDIDATE` wajib minimal 1 evidence, belum cukup untuk `VERIFIED`); Report hanya dari Finding/Evidence; koreksi laporan = versi baru. |
 | **Reflection** | Skema kanonik di katalog; dipakai untuk prior, pre-check tambahan, pruning operator, dan konteks planner; tidak dapat memberi izin/scope. |
 | **Guidance** | Arahan Leader terstruktur; mengubah state `STUCK → RUNNING` (atau menjadi konteks tambahan saat `PAUSED`), dicatat sebagai event `guidance.recorded`, tidak melewati verifier/scope. |
+| **AttackPackVersion** | Data pack STIX/JSON tervalidasi checksum + schema; baris immutable (trigger menolak update/delete), impor idempoten untuk versi+checksum sama, konflik versi `409`; hanya versi aktif yang di-query. Mission menyimpan `attack_version` yang mereferensikannya. |
 
 ### 2.2 Status Kanonik
 

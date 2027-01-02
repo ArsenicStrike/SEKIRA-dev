@@ -66,7 +66,8 @@ Aturan deployment:
 | Lock/Lease | TTL/heartbeat, rekonsiliasi | Otoritatif di PostgreSQL; Redis hanya event/cache |
 | Neo4j | URL, kredensial, batas memori | Internal only |
 | LiteLLM | Provider allowlist, model per peran, timeout, retry | Tanpa secret di log; fallback opsional |
-| ATT&CK | Path data pack v20 + checksum | Gagal start jika checksum/skema salah |
+| ATT&CK | `SEKIRA_ATTACK_PACK_PATH` + `SEKIRA_ATTACK_PACK_CHECKSUM` (`sha256:...`); wajib berpasangan, wajib di produksi | Gagal start jika checksum/skema salah; impor idempoten |
+| Tool catalog | Katalog tervalidasi + `SEKIRA_TOOL_ALLOWLIST` | Unknown/duplikat ditolak saat startup; default kosong = fail-closed; teknik tool harus ada di pack aktif |
 | Sandbox | Docker endpoint, image allowlist, network policy, resource limit | Deny egress by default |
 | Parallelisme | `max_parallel` per mission/target, `fanout_timeout`, kuota worker | Konservatif; hanya read-only/independen |
 | Session/PTY | PTY idle timeout, lease TTL, mode interaktif | `interactive-per-action`; tmux TTL terbatas |

@@ -79,6 +79,28 @@ Aturan: versi dicatat per mission; data pack read-only saat run; checksum dan
 schema divalidasi sebelum aktif; teknik tak dikenal tidak dapat diklaim
 sebagai coverage; pembaruan hanya lewat impor berversi.
 
+**Implementasi (`modules/knowledge`)**: data pack STIX/JSON dinormalisasi dan
+divalidasi murni di `domain` (schema, versi `vN`, taktik/teknik, checksum
+`sha256:` atas JSON kanonik), lalu diimpor idempoten ke tabel append-only
+`attack_pack_versions` (trigger PostgreSQL menolak `UPDATE`/`DELETE`). Impor
+ulang versi yang sama dengan checksum sama mengembalikan metadata
+`created=false`; versi sama dengan isi berbeda ditolak `409
+attack_pack_version_conflict`, sedangkan checksum/schema salah ditolak `400`.
+Port publik `KnowledgeService` menyediakan `get_active_version`,
+`get_active_metadata`, `list_versions`, `list_tactics`, `list_techniques`,
+`get_technique`, `preconditions`, `tool_mapping`, `risk_hints`, dan
+`config_snapshot` (untuk dikonsumsi `GET /config` di #66).
+
+Saat startup, path data pack + checksum (`SEKIRA_ATTACK_PACK_PATH`,
+`SEKIRA_ATTACK_PACK_CHECKSUM`; wajib berpasangan dan wajib di produksi)
+divalidasi dan diimpor; kegagalan checksum/schema menggagalkan startup. Tool
+catalog (`modules/knowledge/data/tool_catalog.json`) divalidasi terhadap
+allowlist (`SEKIRA_TOOL_ALLOWLIST`, default kosong = fail-closed) dan teknik
+yang dirujuk tool harus ada di pack aktif. Mission menyimpan `attack_version`;
+bila library sudah berisi pack, pembuatan mission dengan versi yang tidak
+tersedia ditolak `400 attack_version_unknown`, dan `mission.created` mencatat
+`attack_version` + objective sesuai kontrak.
+
 ## 4. Kill-Chain Adaptif
 
 ```mermaid

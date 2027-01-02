@@ -1,0 +1,109 @@
+{
+  "attack_version": "v20",
+  "schema_version": 1,
+  "name": "ATT&CK v20 test fixture",
+  "tactics": [
+    {
+      "tactic_id": "TA0043",
+      "shortname": "reconnaissance",
+      "name": "Reconnaissance"
+    },
+    {
+      "tactic_id": "TA0007",
+      "shortname": "discovery",
+      "name": "Discovery"
+    },
+    {
+      "tactic_id": "TA0001",
+      "shortname": "initial-access",
+      "name": "Initial Access"
+    },
+    {
+      "tactic_id": "TA0002",
+      "shortname": "execution",
+      "name": "Execution"
+    },
+    {
+      "tactic_id": "TA0011",
+      "shortname": "command-and-control",
+      "name": "Command and Control"
+    },
+    {
+      "tactic_id": "TA0009",
+      "shortname": "collection",
+      "name": "Collection"
+    }
+  ],
+  "techniques": [
+    {
+      "attack_id": "T1595",
+      "name": "Active Scanning",
+      "description": "Scan target networks for reachable services.",
+      "tactics": ["reconnaissance"],
+      "platforms": ["Network"],
+      "preconditions": ["target_network_reachable"],
+      "tool_mapping": ["nmap"],
+      "risk_hints": ["high_volume_scan_noise"]
+    },
+    {
+      "attack_id": "T1595.002",
+      "name": "Vulnerability Scanning",
+      "description": "Probe in-scope services for known vulnerabilities.",
+      "tactics": ["reconnaissance"],
+      "platforms": ["Network"],
+      "preconditions": [{"predicate": "service_reachable", "args": ["http", "https"]}],
+      "tool_mapping": ["nuclei"],
+      "risk_hints": ["probe_rate_limited"]
+    },
+    {
+      "attack_id": "T1046",
+      "name": "Network Service Discovery",
+      "description": "Enumerate services exposed by lab hosts.",
+      "tactics": ["discovery"],
+      "platforms": ["Network"],
+      "preconditions": ["target_network_reachable"],
+      "tool_mapping": ["nmap", "nuclei"],
+      "risk_hints": ["service_enumeration_noise"]
+    },
+    {
+      "attack_id": "T1190",
+      "name": "Exploit Public-Facing Application",
+      "description": "Exercise a public-facing lab application weakness.",
+      "tactics": ["initial-access"],
+      "platforms": ["Linux", "Windows"],
+      "preconditions": [{"predicate": "service_exposed", "args": ["http"]}],
+      "tool_mapping": ["nuclei"],
+      "risk_hints": ["service_disruption"]
+    },
+    {
+      "attack_id": "T1059",
+      "name": "Command and Scripting Interpreter",
+      "description": "Run bounded commands in an authorized target session.",
+      "tactics": ["execution"],
+      "platforms": ["Linux", "Windows"],
+      "preconditions": ["interactive_access"],
+      "tool_mapping": ["interactive_shell"],
+      "risk_hints": ["audit_logging"]
+    },
+    {
+      "attack_id": "T1071",
+      "name": "Application Layer Protocol",
+      "description": "Use application protocols observed inside scope.",
+      "tactics": ["command-and-control"],
+      "platforms": ["Linux"],
+      "preconditions": ["egress_within_scope"],
+      "tool_mapping": ["browser"],
+      "risk_hints": ["egress_monitoring"]
+    },
+    {
+      "attack_id": "T1005",
+      "name": "Data from Local System",
+      "description": "Read bounded evidence artifacts from the sandbox.",
+      "tactics": ["collection"],
+      "platforms": ["Linux"],
+      "preconditions": ["artifact_available"],
+      "tool_mapping": ["artifact_query"],
+      "risk_hints": ["large_transfer"]
+    }
+  ]
+}

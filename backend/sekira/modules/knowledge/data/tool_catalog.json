@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "tools": [
+    {
+      "tool_id": "nmap",
+      "name": "Nmap",
+      "kind": "oneshot",
+      "risk_class": "medium",
+      "description": "Network discovery and port/service scanning inside authorized scope.",
+      "capabilities": ["network_scan", "service_detection"],
+      "attack_techniques": ["T1595", "T1046"]
+    },
+    {
+      "tool_id": "nuclei",
+      "name": "Nuclei",
+      "kind": "oneshot",
+      "risk_class": "medium",
+      "description": "Template-based vulnerability checks against in-scope targets.",
+      "capabilities": ["vulnerability_probe"],
+      "attack_techniques": ["T1595.002", "T1190"]
+    },
+    {
+      "tool_id": "interactive_shell",
+      "name": "Interactive Shell",
+      "kind": "interactive_shell",
+      "risk_class": "high",
+      "description": "Bounded PTY/tmux shell session inside an isolated sandbox.",
+      "capabilities": ["command_execution", "pty"],
+      "attack_techniques": ["T1059"]
+    },
+    {
+      "tool_id": "browser",
+      "name": "Browser Runner",
+      "kind": "browser",
+      "risk_class": "medium",
+      "description": "Scope-validated browser sandbox for web targets.",
+      "capabilities": ["web_navigation", "dom_capture"],
+      "attack_techniques": ["T1071"]
+    },
+    {
+      "tool_id": "artifact_query",
+      "name": "Artifact Query",
+      "kind": "artifact_query",
+      "risk_class": "low",
+      "description": "Read-only bounded grep/slice over stored output artifacts.",
+      "capabilities": ["artifact_grep", "artifact_slice"],
+      "attack_techniques": ["T1005"]
+    }
+  ]
+}

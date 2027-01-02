@@ -72,6 +72,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_store = session_store
     app.state.reauth_store = reauth_store
 
+    # --- knowledge library startup validation (issue #37) -----------------
+    from sekira.modules.knowledge import (
+        KnowledgeService,
+        load_default_tool_catalog,
+        validate_tool_allowlist,
+    )
+
+    knowledge = KnowledgeService()
+    tool_catalog = load_default_tool_catalog()
+    tool_allowlist = validate_tool_allowlist(cfg.tool_allowlist, tool_catalog)
+    app.state.knowledge = knowledge
+    app.state.tool_catalog = tool_catalog
+    app.state.tool_allowlist = tool_allowlist
+    if cfg.attack_pack_path is not None:
+        with database.session() as session:
+            tx = session.begin()
+            try:
+                imported = knowledge.import_pack(
+                    session,
+                    source=cfg.attack_pack_path,
+                    expected_checksum=cfg.attack_pack_checksum,
+                    imported_by="startup",
+                )
+                active = knowledge.get_active_metadata(session)
+                knowledge.validate_catalog_against_pack(
+                    session,
+                    tool_catalog=tool_catalog,
+                    attack_version=active["attack_version"] if active else None,
+                )
+                tx.commit()
+            except Exception:
+                if tx.is_active:
+                    tx.rollback()
+                raise
+        logging.getLogger("sekira").info(
+            "attack pack validated at startup",
+            extra={
+                "attack_version": imported["attack_version"],
+                "attack_checksum": imported["checksum"],
+                "created": imported.get("created"),
+            },
+        )
+
     # Middleware stack: Starlette treats the last-added middleware as
     # outermost. Register CSRF + Auth first, then response redaction, then
     # request_id last so the contextvar is set before auth/CSRF/route handlers.
@@ -221,7 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- mission router (issue #27) ---------------------------------------
     from sekira.app.api import create_mission_router
 
-    app.include_router(create_mission_router(reauth_store))
+    app.include_router(create_mission_router(reauth_store, knowledge=knowledge))
 
     # --- WebSocket event gateway (issue #28) ------------------------------
     from sekira.app.auth import SESSION_COOKIE
