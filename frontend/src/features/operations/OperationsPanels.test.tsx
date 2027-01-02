@@ -191,8 +191,12 @@ describe("KillSwitchPanel", () => {
     });
     const onUpdated = vi.fn();
     const mock = createMockApi(async (call) => {
+      if (call.method === "POST" && call.path === "/auth/reauth") {
+        expect(call.body).toEqual({ password: "correct-password" });
+        return { body: { re_auth_token: "rea_once", expires_at: "2026-01-01T00:05:00Z" } };
+      }
       if (call.method === "POST" && call.path === "/api/v1/missions/mis_1/abort") {
-        expect(call.body).toEqual({ reason: "stop now" });
+        expect(call.body).toEqual({ reason: "stop now", re_auth_token: "rea_once" });
         await abortGate;
         return { body: { status: "ABORTING", state_version: 4 } };
       }
@@ -220,6 +224,9 @@ describe("KillSwitchPanel", () => {
     fireEvent.change(screen.getByLabelText("Alasan (audit)"), {
       target: { value: "stop now" },
     });
+    fireEvent.change(screen.getByLabelText("Password Leader (step-up re-auth)"), {
+      target: { value: "correct-password" },
+    });
     fireEvent.click(screen.getByTestId("confirm-kill-switch"));
 
     expect(await screen.findByRole("button", { name: "Menunggu server…" })).toBeDisabled();
@@ -235,9 +242,23 @@ describe("KillSwitchPanel", () => {
 
   it("supports global kill switch with scope=all and handles 503 clearly", async () => {
     let mode: "ok" | "down" = "ok";
+    let reauthCount = 0;
     const mock = createMockApi((call) => {
+      if (call.method === "POST" && call.path === "/auth/reauth") {
+        reauthCount += 1;
+        return {
+          body: {
+            re_auth_token: `rea_once_${reauthCount}`,
+            expires_at: "2026-01-01T00:05:00Z",
+          },
+        };
+      }
       if (call.method === "POST" && call.path === "/api/v1/kill-switch") {
-        expect(call.body).toEqual({ scope: "all", reason: "emergency" });
+        expect(call.body).toEqual({
+          scope: "all",
+          reason: "emergency",
+          re_auth_token: `rea_once_${reauthCount}`,
+        });
         if (mode === "down") {
           return { status: 503, body: errorBody("DEPENDENCY_UNAVAILABLE", "redis down") };
         }
@@ -263,6 +284,9 @@ describe("KillSwitchPanel", () => {
     fireEvent.change(screen.getByLabelText("Alasan (audit)"), {
       target: { value: "emergency" },
     });
+    fireEvent.change(screen.getByLabelText("Password Leader (step-up re-auth)"), {
+      target: { value: "correct-password" },
+    });
     fireEvent.click(screen.getByTestId("confirm-kill-switch"));
     expect(await screen.findByTestId("kill-switch-result")).toHaveTextContent(
       "Cleanup dimulai untuk 1 mission: mis_1",
@@ -272,6 +296,9 @@ describe("KillSwitchPanel", () => {
     fireEvent.click(screen.getByTestId("open-global-kill-switch"));
     fireEvent.change(screen.getByLabelText("Alasan (audit)"), {
       target: { value: "emergency" },
+    });
+    fireEvent.change(screen.getByLabelText("Password Leader (step-up re-auth)"), {
+      target: { value: "correct-password" },
     });
     fireEvent.click(screen.getByTestId("confirm-kill-switch"));
     expect(await screen.findByTestId("kill-switch-error")).toHaveTextContent(

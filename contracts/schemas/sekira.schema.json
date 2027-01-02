@@ -1627,6 +1627,10 @@
             "reason": {
               "type": "string",
               "minLength": 1
+            },
+            "re_auth_token": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },
@@ -1642,6 +1646,10 @@
               "const": "all"
             },
             "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "re_auth_token": {
               "type": "string",
               "minLength": 1
             }

@@ -29,9 +29,14 @@ describe("PauseAbortModal", () => {
         onClose={vi.fn()}
       />,
     );
-    // destructive path shows cleanup notice
+    // destructive path shows cleanup notice and requires step-up password
     expect(screen.getByText(/cleanup/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Confirm abort/i }));
-    await waitFor(() => expect(onAbort).toHaveBeenCalledTimes(1));
+    const confirm = screen.getByRole("button", { name: /Confirm abort/i });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Password Leader/i), {
+      target: { value: "correct-password" },
+    });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(onAbort).toHaveBeenCalledWith("correct-password"));
   });
 });

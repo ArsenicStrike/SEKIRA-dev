@@ -1,22 +1,36 @@
 /**
  * Pause / Abort confirmation modal (issue #30: "Abort meminta konfirmasi
  * dan menampilkan status cleanup").
- * Abort = kill switch scope=mission (frontend.md §5.1); cleanup status is
- * shown from the `kill_switch.activated` event after confirm.
+ * Abort = kill switch scope=mission (frontend.md §5.1) and requires
+ * step-up re-auth (security.md); cleanup status is shown from the
+ * `kill_switch.activated` event after confirm.
  */
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 interface Props {
   action: "pause" | "abort";
   missionName: string;
   onPause?: () => void;
-  onAbort?: () => void;
+  onAbort?: (password?: string) => void;
   onClose: () => void;
+  busy?: boolean;
+  error?: string | null;
   /** Rendered after the abort response lands — cleanup status. */
   children?: ReactNode;
 }
 
-export function PauseAbortModal({ action, missionName, onPause, onAbort, onClose, children }: Props) {
+export function PauseAbortModal({
+  action,
+  missionName,
+  onPause,
+  onAbort,
+  onClose,
+  busy = false,
+  error = null,
+  children,
+}: Props) {
+  const passwordId = useId();
+  const [password, setPassword] = useState("");
   const isAbort = action === "abort";
   return (
     <div
@@ -32,7 +46,7 @@ export function PauseAbortModal({ action, missionName, onPause, onAbort, onClose
         justifyContent: "center",
         zIndex: 50,
       }}
-      onClick={onClose}
+      onClick={busy ? undefined : onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -54,11 +68,32 @@ export function PauseAbortModal({ action, missionName, onPause, onAbort, onClose
             ? "Abort memanggil kill switch scope=mission. Cleanup sandbox/session dilakukan oleh backend; status cleanup ditampilkan dari event."
             : "Pause berlaku di batas turn: aksi/branch berjalan ditunggu selesai."}
         </p>
+        {isAbort && (
+          <>
+            <label htmlFor={passwordId} style={{ color: "var(--sekira-light-2)" }}>
+              Password Leader (step-up re-auth)
+            </label>
+            <input
+              id={passwordId}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+            />
+          </>
+        )}
+        {error && (
+          <p role="alert" data-testid="abort-error" style={{ color: "var(--sekira-status-danger)" }}>
+            {error}
+          </p>
+        )}
         {isAbort && children}
         <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             style={{ color: "var(--sekira-light-2)", background: "none" }}
           >
             Cancel
@@ -66,15 +101,17 @@ export function PauseAbortModal({ action, missionName, onPause, onAbort, onClose
           {isAbort ? (
             <button
               type="button"
-              onClick={onAbort}
+              onClick={() => onAbort?.(password)}
+              disabled={busy || password.trim().length === 0}
               style={{ background: "var(--sekira-status-danger)", color: "white" }}
             >
-              Confirm abort
+              {busy ? "Menunggu server…" : "Confirm abort"}
             </button>
           ) : (
             <button
               type="button"
               onClick={onPause}
+              disabled={busy}
               style={{ background: "var(--sekira-status-caution)", color: "var(--sekira-dark-1)" }}
             >
               Confirm pause

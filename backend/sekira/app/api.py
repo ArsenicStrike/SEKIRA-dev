@@ -1,15 +1,22 @@
 """REST API adapter: mission lifecycle + kill switch (issue #27).
 
 Framework-facing layer. Imports application + domain, never the reverse.
+Mutations accept `Idempotency-Key` (api.md §1): a replay returns the stored
+response without re-running side effects; reuse with a different payload is
+`409 STATE_CONFLICT` (details.reason = idempotency_conflict).
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Callable
 from typing import Any, cast
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from sekira.app.auth import InMemoryReauthStore
@@ -19,8 +26,20 @@ from sekira.modules.mission.application import (
     MissionService,
     ScopeService,
 )
-from sekira.platform.contracts.errors import PersistedStateConflict, StepUpRequiredError
+from sekira.platform.contracts.errors import (
+    InvalidRequestError,
+    NotFoundError,
+    PersistedStateConflict,
+    StateConflictError,
+    StepUpRequiredError,
+)
+from sekira.platform.persistence import (
+    IdempotencyConflict,
+    lookup_idempotency,
+    store_idempotency,
+)
 from sekira.platform.persistence.db import Database
+from sekira.platform.persistence.models import EventRow
 from sekira.platform.security import ReauthTokenStore
 
 
@@ -33,20 +52,107 @@ class AnyBody(BaseModel):
         return self.model_dump()
 
 
-def _run_decision(db: Database, operation: Callable[[Session], dict[str, Any]]) -> dict[str, Any]:
-    """Run a decision transaction, committing persisted expiry/invalidation."""
-    with db.session() as session:
-        tx = session.begin()
+def _request_hash(request: Request, raw_body: bytes) -> str:
+    """Stable hash of method + path + canonical body (re_auth_token excluded)."""
+    canonical: str
+    try:
+        parsed = json.loads(raw_body.decode("utf-8")) if raw_body else {}
+        if isinstance(parsed, dict):
+            cleaned = {k: v for k, v in parsed.items() if k != "re_auth_token"}
+            canonical = json.dumps(cleaned, sort_keys=True, separators=(",", ":"))
+        else:
+            canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"))
+    except Exception:
+        canonical = raw_body.decode("utf-8", errors="replace")
+    payload = f"{request.method}\n{request.url.path}\n{canonical}".encode()
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _mission_id_for(result: dict[str, Any], request: Request) -> str | None:
+    path_mission = request.path_params.get("mission_id")
+    if isinstance(path_mission, str) and path_mission:
+        return path_mission
+    value = result.get("mission_id")
+    return str(value) if value is not None else None
+
+
+async def _run_mutation(
+    request: Request,
+    db: Database,
+    *,
+    status_code: int = 200,
+    operation: Callable[[Session], dict[str, Any]],
+) -> Any:
+    """Execute a write use case with optional Idempotency-Key replay semantics."""
+    key = request.headers.get("Idempotency-Key")
+    raw_body = await request.body()
+    request_hash = _request_hash(request, raw_body)
+
+    if not key:
+        with db.session() as session:
+            tx = session.begin()
+            try:
+                result = operation(session)
+                tx.commit()
+                return result
+            except PersistedStateConflict:
+                if tx.is_active:
+                    tx.commit()
+                raise
+            except Exception:
+                if tx.is_active:
+                    tx.rollback()
+                raise
+
+    if len(key) > 256:
+        raise InvalidRequestError(
+            "Idempotency-Key too long (max 256)", {"reason": "idempotency_key_invalid"}
+        )
+
+    lock_key = f"idempotency:{key}"
+    with db.engine.connect() as lock_conn:
+        lock_conn.execute(text("SELECT pg_advisory_lock(hashtext(:k))"), {"k": lock_key})
         try:
-            result = operation(session)
-            tx.commit()
-            return result
-        except PersistedStateConflict:
-            tx.commit()
-            raise
-        except Exception:
-            tx.rollback()
-            raise
+            with db.session() as session:
+                tx = session.begin()
+                try:
+                    existing = lookup_idempotency(session, key, request_hash)
+                    if existing is not None:
+                        tx.rollback()
+                        return JSONResponse(
+                            status_code=existing.status_code,
+                            content=existing.response_body,
+                        )
+                    result = operation(session)
+                    store_idempotency(
+                        session,
+                        key=key,
+                        request_hash=request_hash,
+                        mission_id=_mission_id_for(result, request),
+                        status_code=status_code,
+                        response_body=result,
+                    )
+                    tx.commit()
+                    return result
+                except PersistedStateConflict:
+                    # Domain expiry/invalidation side effects must be committed.
+                    if tx.is_active:
+                        tx.commit()
+                    raise
+                except IdempotencyConflict:
+                    if tx.is_active:
+                        tx.rollback()
+                    raise StateConflictError(
+                        "Idempotency-Key already used with a different request payload",
+                        {"reason": "idempotency_conflict"},
+                    ) from None
+                except Exception:
+                    if tx.is_active:
+                        tx.rollback()
+                    raise
+        finally:
+            lock_conn.execute(text("SELECT pg_advisory_unlock(hashtext(:k))"), {"k": lock_key})
+            lock_conn.commit()
 
 
 def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRouter:
@@ -97,12 +203,17 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
     # ------------------------------------------------------------------ create
 
     @router.post("/missions", status_code=201)
-    async def create_mission(request: Request) -> dict[str, Any]:
+    async def create_mission(request: Request) -> Any:
         db = _db(request)
-        with db.transaction() as session:
-            body = await request.json()
-            result = service.create(session, leader_id=_leader(request), body=body)
-        return result
+        body = await _body(request)
+        return await _run_mutation(
+            request,
+            db,
+            status_code=201,
+            operation=lambda session: service.create(
+                session, leader_id=_leader(request), body=body
+            ),
+        )
 
     # ------------------------------------------------------------------ detail
 
@@ -124,62 +235,81 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
     # ---------------------------------------------------------------- validate
 
     @router.post("/missions/{mission_id}/validate")
-    async def validate_mission(request: Request, mission_id: str) -> dict[str, Any]:
+    async def validate_mission(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        dry_run = False
-        try:
-            raw = await request.body()
-            if raw:
-                import json as _json
-
-                dry_run = bool(_json.loads(raw).get("dry_run", False))
-        except Exception:
-            pass
-        with db.transaction() as session:
-            return service.validate(
+        raw = await _body(request)
+        dry_run = bool(raw.get("dry_run", False))
+        return await _run_mutation(
+            request,
+            db,
+            status_code=200,
+            operation=lambda session: service.validate(
                 session,
                 mission_id=mission_id,
                 leader_id=_leader(request),
                 dry_run=dry_run,
-            )
+            ),
+        )
 
     # ------------------------------------------------------------------- start
 
     @router.post("/missions/{mission_id}/start")
-    async def start_mission(request: Request, mission_id: str) -> dict[str, Any]:
+    async def start_mission(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        with db.transaction() as session:
-            return service.start(session, mission_id=mission_id, leader_id=_leader(request))
+        return await _run_mutation(
+            request,
+            db,
+            status_code=200,
+            operation=lambda session: service.start(
+                session, mission_id=mission_id, leader_id=_leader(request)
+            ),
+        )
 
     # ------------------------------------------------------------------- pause
 
     @router.post("/missions/{mission_id}/pause")
-    async def pause_mission(request: Request, mission_id: str) -> dict[str, Any]:
+    async def pause_mission(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        with db.transaction() as session:
-            return service.pause(session, mission_id=mission_id, leader_id=_leader(request))
+        return await _run_mutation(
+            request,
+            db,
+            status_code=200,
+            operation=lambda session: service.pause(
+                session, mission_id=mission_id, leader_id=_leader(request)
+            ),
+        )
 
     # ------------------------------------------------------------------ resume
 
     @router.post("/missions/{mission_id}/resume")
-    async def resume_mission(request: Request, mission_id: str) -> dict[str, Any]:
+    async def resume_mission(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        with db.transaction() as session:
-            return service.resume(session, mission_id=mission_id, leader_id=_leader(request))
+        return await _run_mutation(
+            request,
+            db,
+            status_code=200,
+            operation=lambda session: service.resume(
+                session, mission_id=mission_id, leader_id=_leader(request)
+            ),
+        )
 
     # ------------------------------------------------------------------ guidance
 
     @router.post("/missions/{mission_id}/guidance", status_code=201)
-    async def record_guidance(request: Request, mission_id: str) -> dict[str, Any]:
+    async def record_guidance(request: Request, mission_id: str) -> Any:
         db = _db(request)
         raw = await _body(request)
-        with db.transaction() as session:
-            return guidance_service.record(
+        return await _run_mutation(
+            request,
+            db,
+            status_code=201,
+            operation=lambda session: guidance_service.record(
                 session,
                 leader_id=_leader(request),
                 mission_id=mission_id,
                 body=raw,
-            )
+            ),
+        )
 
     @router.get("/missions/{mission_id}/guidance")
     async def list_guidance(request: Request, mission_id: str) -> dict[str, Any]:
@@ -198,14 +328,18 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
     # ------------------------------------------------------------------- abort
 
     @router.post("/missions/{mission_id}/abort")
-    async def abort_mission(request: Request, mission_id: str) -> dict[str, Any]:
+    async def abort_mission(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        raw = await request.json()
-        reason = raw.get("reason", "") if raw else ""
-        with db.transaction() as session:
+        raw = await _body(request)
+        reason = str(raw.get("reason") or "")
+
+        def op(session: Session) -> dict[str, Any]:
+            _require_step_up(request, raw)
             return service.abort(
                 session, mission_id=mission_id, leader_id=_leader(request), reason=reason
             )
+
+        return await _run_mutation(request, db, status_code=200, operation=op)
 
     # -------------------------------------------------------- scope proposals
 
@@ -222,62 +356,62 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
             return {"proposals": scope_service.list_proposals(session, mission_id=mission_id)}
 
     @router.post("/missions/{mission_id}/scope/proposals", status_code=201)
-    async def create_scope_proposal(request: Request, mission_id: str) -> dict[str, Any]:
+    async def create_scope_proposal(request: Request, mission_id: str) -> Any:
         db = _db(request)
-        body = await request.json()
-        with db.transaction() as session:
-            return scope_service.create_proposal(
+        raw = await _body(request)
+        return await _run_mutation(
+            request,
+            db,
+            status_code=201,
+            operation=lambda session: scope_service.create_proposal(
                 session,
                 leader_id=_leader(request),
                 mission_id=mission_id,
-                body=body,
-            )
+                body=raw,
+            ),
+        )
 
     @router.post("/missions/{mission_id}/scope/proposals/{pid}/approve")
-    async def approve_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
+    async def approve_scope_proposal(request: Request, mission_id: str, pid: str) -> Any:
         db = _db(request)
         raw = await _body(request)
-        with db.session() as read_session:
-            proposal = scope_service.get_proposal(
-                read_session, mission_id=mission_id, proposal_id=pid
-            )
-        if proposal["status"] == "PENDING":
-            _require_step_up(request, raw)
         reason = str(raw.get("reason") or "")
-        return _run_decision(
-            db,
-            lambda session: scope_service.decide_proposal(
+
+        def op(session: Session) -> dict[str, Any]:
+            proposal = scope_service.get_proposal(session, mission_id=mission_id, proposal_id=pid)
+            if proposal["status"] == "PENDING":
+                _require_step_up(request, raw)
+            return scope_service.decide_proposal(
                 session,
                 leader_id=_leader(request),
                 mission_id=mission_id,
                 proposal_id=pid,
                 approve=True,
                 reason=reason,
-            ),
-        )
+            )
+
+        return await _run_mutation(request, db, status_code=200, operation=op)
 
     @router.post("/missions/{mission_id}/scope/proposals/{pid}/reject")
-    async def reject_scope_proposal(request: Request, mission_id: str, pid: str) -> dict[str, Any]:
+    async def reject_scope_proposal(request: Request, mission_id: str, pid: str) -> Any:
         db = _db(request)
         raw = await _body(request)
-        with db.session() as read_session:
-            proposal = scope_service.get_proposal(
-                read_session, mission_id=mission_id, proposal_id=pid
-            )
-        if proposal["status"] == "PENDING":
-            _require_step_up(request, raw)
         reason = str(raw.get("reason") or "")
-        return _run_decision(
-            db,
-            lambda session: scope_service.decide_proposal(
+
+        def op(session: Session) -> dict[str, Any]:
+            proposal = scope_service.get_proposal(session, mission_id=mission_id, proposal_id=pid)
+            if proposal["status"] == "PENDING":
+                _require_step_up(request, raw)
+            return scope_service.decide_proposal(
                 session,
                 leader_id=_leader(request),
                 mission_id=mission_id,
                 proposal_id=pid,
                 approve=False,
                 reason=reason,
-            ),
-        )
+            )
+
+        return await _run_mutation(request, db, status_code=200, operation=op)
 
     # ---------------------------------------------------------------- approvals
 
@@ -288,42 +422,86 @@ def create_mission_router(reauth_store: ReauthTokenStore | None = None) -> APIRo
             return {"approvals": scope_service.list_approvals(session, mission_id=mission_id)}
 
     @router.post("/approvals/{approval_id}/decision")
-    async def approve_decision(request: Request, approval_id: str) -> dict[str, Any]:
+    async def approve_decision(request: Request, approval_id: str) -> Any:
         db = _db(request)
         raw = await _body(request)
-        with db.session() as read_session:
-            approval = scope_service.get_approval(read_session, approval_id=approval_id)
-            requires_step_up = scope_service.requires_step_up(read_session, approval_id=approval_id)
-        if requires_step_up and approval["status"] == "PENDING":
-            _require_step_up(request, raw)
         decision = str(raw.get("decision") or "")
         reason = str(raw.get("reason") or "")
         fingerprint = raw.get("action_fingerprint")
-        return _run_decision(
-            db,
-            lambda session: scope_service.approval_decision(
+
+        def op(session: Session) -> dict[str, Any]:
+            approval = scope_service.get_approval(session, approval_id=approval_id)
+            requires_step_up = scope_service.requires_step_up(session, approval_id=approval_id)
+            if requires_step_up and approval["status"] == "PENDING":
+                _require_step_up(request, raw)
+            return scope_service.approval_decision(
                 session,
                 leader_id=_leader(request),
                 approval_id=approval_id,
                 decision=decision,
                 reason=reason,
                 action_fingerprint=str(fingerprint) if fingerprint is not None else None,
-            ),
-        )
+            )
+
+        return await _run_mutation(request, db, status_code=200, operation=op)
 
     # -------------------------------------------------------------- kill switch
 
     @router.post("/kill-switch")
-    async def kill_switch(request: Request) -> dict[str, Any]:
+    async def kill_switch(request: Request) -> Any:
         db = _db(request)
-        raw = await request.json()
-        scope = raw.get("scope", "all")
-        reason = raw.get("reason", "")
-        if scope == "mission":
-            raise ValueError(
-                "kill-switch with scope=mission requires mission_id; use /missions/{id}/abort"
-            )
-        with db.transaction() as session:
-            return service.kill_switch_all(session, leader_id=_leader(request), reason=reason)
+        raw = await _body(request)
+        scope = str(raw.get("scope") or "all")
+        reason = str(raw.get("reason") or "")
+
+        def op(session: Session) -> dict[str, Any]:
+            _require_step_up(request, raw)
+            if scope == "mission":
+                mission_id = raw.get("mission_id")
+                if not isinstance(mission_id, str) or not mission_id:
+                    raise InvalidRequestError(
+                        "kill-switch scope=mission requires mission_id",
+                        {"reason": "mission_id_required"},
+                    )
+                # Determine previous status + event ids for the contract response.
+                from sekira.platform.persistence.mission_models import MissionRow
+
+                mission = session.get(MissionRow, mission_id)
+                if mission is None:
+                    raise NotFoundError(f"mission not found: {mission_id}")
+                before = mission.status
+                before_seq = mission.last_event_seq
+                result = service.abort(
+                    session,
+                    mission_id=mission_id,
+                    leader_id=_leader(request),
+                    reason=reason,
+                )
+                event_ids = list(
+                    session.execute(
+                        select(EventRow.event_id)
+                        .where(
+                            EventRow.mission_id == mission_id,
+                            EventRow.seq > before_seq,
+                        )
+                        .order_by(EventRow.seq)
+                    ).scalars()
+                )
+                return {
+                    "scope": "mission",
+                    "affected": [
+                        {
+                            "mission_id": mission_id,
+                            "from": before,
+                            "to": result.get("status", "ABORTING"),
+                            "reason": reason or None,
+                        }
+                    ],
+                    "event_ids": event_ids,
+                }
+            result = service.kill_switch_all(session, leader_id=_leader(request), reason=reason)
+            return result
+
+        return await _run_mutation(request, db, status_code=200, operation=op)
 
     return router

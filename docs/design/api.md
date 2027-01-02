@@ -26,10 +26,10 @@
 | `POST` | `/missions/{id}/start` | `SCOPED → RUNNING` (Leader, revalidasi) |
 | `POST` | `/missions/{id}/pause` | Pause graceful di batas turn (aksi/cabang berjalan ditunggu); event mencatat `pause_requested=true` untuk loop |
 | `POST` | `/missions/{id}/resume` | Resume `PAUSED → RUNNING` dari checkpoint; `STUCK` ditolak `409` (hanya via guidance valid) |
-| `POST` | `/missions/{id}/abort` | Abort mission + cleanup; ekuivalen kill switch `scope=mission`; menulis `mission.status_changed` + `kill_switch.activated` via outbox |
+| `POST` | `/missions/{id}/abort` | Abort mission + cleanup; ekuivalen kill switch `scope=mission`; wajib `re_auth_token` step-up (tanpa token valid → `403 STEP_UP_REQUIRED`); menulis `mission.status_changed` + `kill_switch.activated` via outbox |
 | `POST` | `/missions/{id}/guidance` | Arahan terstruktur Leader (`content` wajib, `applies_to` opsional); membuka `STUCK → RUNNING` atau konteks saat `PAUSED`; hanya konteks — tidak melewati verifier/scope; event `guidance.recorded`; invalid → `400 VALIDATION_ERROR`, state terlarang → `409` |
 | `GET` | `/missions/{id}/guidance` | Daftar guidance mission |
-| `POST` | `/kill-switch` | Kill switch global (`scope=all`) atau per mission (`scope=mission`); idempoten, preemptif, cleanup via outbox |
+| `POST` | `/kill-switch` | Kill switch global (`scope=all`) atau per mission (`scope=mission`); wajib `re_auth_token` step-up (tanpa token valid → `403 STEP_UP_REQUIRED`); idempoten, preemptif, cleanup via outbox |
 | `GET` | `/missions/{id}/state` | Snapshot state + `state_version` |
 | `GET` | `/missions/{id}/turns` | Daftar turn untuk loop inspector |
 | `GET` | `/missions/{id}/search-stats` | Statistik search per turn (candidates, expanded nodes, selected) |

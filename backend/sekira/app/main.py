@@ -6,7 +6,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -56,31 +56,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.session_store = session_store
     app.state.reauth_store = reauth_store
 
-    # Middleware stack (registered outermost-last; request_id must be outermost
-    # so its contextvar is set before CSRF and route handlers run).
-    # Registration order below: 1) CsrfMiddleware, 2) request_id
-    # → actual execution: request_id first (outermost), then CsrfMiddleware.
+    # Middleware stack: Starlette treats the last-added middleware as
+    # outermost. Register CSRF + Auth first, then request_id last so the
+    # contextvar is set before auth/CSRF/route handlers run.
     request_logger = logging.getLogger("sekira.request")
+    app.add_middleware(CsrfMiddleware, session_store=session_store)
+    app.add_middleware(AuthMiddleware, session_store=session_store)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next: Any) -> Any:
         new_request_id()
         started = time.perf_counter()
         response = await call_next(request)
+        record = getattr(request.state, "session_record", None)
+        actor = getattr(record, "leader_id", None)
+        client = request.client
+        status_code = response.status_code
+        result = (
+            "success"
+            if status_code < 400
+            else ("client_error" if status_code < 500 else "server_error")
+        )
         request_logger.info(
             "request",
             extra={
                 "request_id": current_request_id(),
                 "method": request.method,
                 "path": request.url.path,  # never query string/body/headers
-                "status": response.status_code,
+                "status": status_code,
+                "result": result,
+                "actor": actor,
+                "ip": client.host if client is not None else None,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 2),
             },
         )
         return response
-
-    app.add_middleware(CsrfMiddleware, session_store=session_store)
-    app.add_middleware(AuthMiddleware, session_store=session_store)
 
     @app.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
@@ -129,5 +139,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from sekira.app.api import create_mission_router
 
     app.include_router(create_mission_router(reauth_store))
+
+    # --- WebSocket event gateway (issue #28) ------------------------------
+    from sekira.app.auth import SESSION_COOKIE
+    from sekira.app.ws import create_ws_gateway
+
+    def _origin_allowed(origin: str) -> bool:
+        allowed = {str(o).rstrip("/") for o in cfg.allowed_origins}
+        return origin.rstrip("/") in allowed
+
+    def _ws_session(websocket: WebSocket) -> Any:
+        store = app.state.session_store
+        authorization = websocket.headers.get("authorization", "")
+        if authorization.startswith("Bearer "):
+            return store.get_by_token(authorization[len("Bearer ") :].strip())
+        session_cookie = websocket.cookies.get(SESSION_COOKIE, "")
+        if session_cookie:
+            return store.get(session_cookie)
+        return None
+
+    @app.websocket("/ws/v1/missions/{mission_id}")
+    async def mission_websocket(websocket: WebSocket, mission_id: str) -> None:
+        origin = websocket.headers.get("origin")
+        if origin and not _origin_allowed(origin):
+            await websocket.accept()
+            await websocket.close(code=4403)
+            return
+        record = _ws_session(websocket)
+        if record is None:
+            await websocket.accept()
+            await websocket.close(code=4401)
+            return
+        from sekira.platform.persistence.mission_models import MissionRow
+
+        with database.session() as session:
+            exists = session.get(MissionRow, mission_id) is not None
+        if not exists:
+            await websocket.accept()
+            await websocket.close(code=4403)
+            return
+        gateway = create_ws_gateway(database, app.state.reauth_store)
+        await gateway.wire_socket(
+            websocket,
+            mission_id=mission_id,
+            credential={"leader_id": record.leader_id, "mission_id": mission_id},
+            stream_prefix="sekira:missions",
+        )
 
     return app

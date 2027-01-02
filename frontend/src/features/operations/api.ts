@@ -33,9 +33,10 @@ export interface KillSwitchAllResult {
   event_ids?: string[];
 }
 
-export function killSwitchAll(client: ApiClient, reason: string) {
+export function killSwitchAll(client: ApiClient, reason: string, reAuthToken?: string) {
   return client.post<KillSwitchAllResult>("/api/v1/kill-switch", {
     scope: "all",
     reason,
+    ...(reAuthToken ? { re_auth_token: reAuthToken } : {}),
   });
 }

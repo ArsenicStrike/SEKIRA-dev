@@ -1,13 +1,15 @@
-"""WebSocket gateway: auth, hello, replay, error envelope (issue #28).
+"""WebSocket gateway: auth, hello, replay, live tail, error envelope (#28).
 
 The gateway exposes pure helpers (authenticate, build_hello, build_error,
 replay_events, make_deduplicator) that are testable without a live
 WebSocket connection. The Starlette WS endpoint wires these helpers
-into a real socket; it lives in `wire_socket` at the bottom.
+into a real socket via `wire_socket`.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 from typing import Any
 
@@ -20,7 +22,7 @@ from sekira.platform.security import ReauthTokenStore
 
 
 class WsGateway:
-    """Pure gateway helpers. No framework imports beyond the DB layer."""
+    """Gateway helpers + socket loop. Framework-agnostic (duck-typed socket)."""
 
     def __init__(self, database: Database, reauth_store: ReauthTokenStore | None = None) -> None:
         self._db = database
@@ -81,22 +83,52 @@ class WsGateway:
 
     # ---------------------------------------------------------------- replay
 
-    def replay_events(self, mission_id: str, since_seq: int = 0) -> list[dict[str, Any]]:
+    def replay_events(
+        self,
+        mission_id: str,
+        since_seq: int = 0,
+        *,
+        types: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """Replay events with seq > since_seq, in seq order.
 
         Each message is the WsEventMessage shape (EventRow.to_ws_message()).
         """
         with self._db.session() as session:
+            stmt = select(EventRow).where(
+                EventRow.mission_id == mission_id, EventRow.seq > since_seq
+            )
+            if types:
+                stmt = stmt.where(EventRow.type.in_(types))
+            rows = session.execute(stmt.order_by(EventRow.seq)).scalars().all()
+        return [row.to_ws_message() for row in rows]
+
+    def _events_after(
+        self, mission_id: str, after_seq: int, *, limit: int = 500
+    ) -> list[dict[str, Any]]:
+        """Fetch unfiltered events after a cursor so live filtering advances it."""
+        with self._db.session() as session:
             rows = (
                 session.execute(
                     select(EventRow)
-                    .where(EventRow.mission_id == mission_id, EventRow.seq > since_seq)
-                    .order_by(EventRow.seq)
+                    .where(EventRow.mission_id == mission_id, EventRow.seq > after_seq)
+                    .order_by(EventRow.seq.asc())
+                    .limit(limit)
                 )
                 .scalars()
                 .all()
             )
         return [row.to_ws_message() for row in rows]
+
+    def _mission_snapshot(self, mission_id: str) -> tuple[int, int]:
+        from sekira.platform.persistence import last_seq
+        from sekira.platform.persistence.mission_models import MissionRow
+
+        with self._db.session() as session:
+            mission = session.get(MissionRow, mission_id)
+            if mission is None:
+                return 0, 0
+            return last_seq(session, mission_id), mission.state_version
 
     # ---------------------------------------------------------------- dedup
 
@@ -221,6 +253,9 @@ class WsGateway:
 
     # ---------------------------------------------------------------- wire
 
+    async def _send(self, websocket: Any, payload: dict[str, Any]) -> None:
+        await websocket.send_text(json.dumps(payload))
+
     async def wire_socket(
         self,
         websocket: Any,
@@ -230,95 +265,167 @@ class WsGateway:
         stream_prefix: str,
         sink: Any = None,
     ) -> None:
-        """Full WS session: auth → hello → subscribe loop → live events.
+        """Full WS session: auth → hello → subscribe loop → replay + live tail.
 
-        ponytail: live-stream subscription from Redis is wired via `sink`;
-        if sink is None the loop only serves replay (no live updates).
+        Live events are tailed from PostgreSQL (SSOT) by sequence cursor so
+        reconnect replay and live delivery never gap; optional Redis `sink`
+        is accepted for adapter parity but DB remains authoritative.
         """
-
         ok, close_code = self.authenticate(mission_id=mission_id, credential=credential)
+        accept = getattr(websocket, "accept", None)
+        if accept is not None:
+            await accept()
         if not ok:
             await websocket.close(code=close_code)
             return
 
-        # send hello
-        from sekira.platform.persistence import last_seq
-
-        with self._db.session() as session:
-            ls = last_seq(session, mission_id)
-
-        await websocket.send_text(
-            json.dumps(
-                self.build_hello(
-                    mission_id=mission_id,
-                    last_seq=ls,
-                    state_version=ls,
-                    stream_epoch="1",
-                )
-            )
+        last_seq_available, state_version = self._mission_snapshot(mission_id)
+        await self._send(
+            websocket,
+            self.build_hello(
+                mission_id=mission_id,
+                last_seq=last_seq_available,
+                state_version=state_version,
+                stream_epoch="1",
+            ),
         )
 
-        # command loop
+        dedup = self.make_deduplicator()
+        subscription: dict[str, Any] | None = None
+        leader_id = str(credential.get("leader_id") or "leader")
+
+        async def complete_approval(command: dict[str, Any], request_id: str) -> None:
+            message = self.handle_approval_decision(
+                leader_id=leader_id,
+                request_id=request_id,
+                command=command,
+            )
+            if message.get("kind") == "event":
+                dedup.seen(str(message.get("event_id") or ""))
+            await self._send(websocket, message)
+
+        async def handle_command(command: Any) -> None:
+            nonlocal subscription
+            if not isinstance(command, dict):
+                await self._send(
+                    websocket,
+                    self.build_error(
+                        request_id="?",
+                        code="VALIDATION_ERROR",
+                        message="command must be a JSON object",
+                    ),
+                )
+                return
+            cmd_type = command.get("type", "")
+            raw_req = command.get("request_id", "")
+            request_id = raw_req if isinstance(raw_req, str) and raw_req else "?"
+
+            if cmd_type == "subscribe":
+                raw_since = command.get("since_seq", 0)
+                if isinstance(raw_since, bool) or not isinstance(raw_since, int) or raw_since < 0:
+                    await self._send(
+                        websocket,
+                        self.build_error(
+                            request_id=request_id,
+                            code="VALIDATION_ERROR",
+                            message="since_seq must be a non-negative integer",
+                        ),
+                    )
+                    return
+                raw_types = command.get("types")
+                if raw_types is not None and (
+                    not isinstance(raw_types, list)
+                    or not all(isinstance(t, str) and t for t in raw_types)
+                ):
+                    await self._send(
+                        websocket,
+                        self.build_error(
+                            request_id=request_id,
+                            code="VALIDATION_ERROR",
+                            message="types must be an array of event type strings",
+                        ),
+                    )
+                    return
+                types_set = set(raw_types) if raw_types else None
+                events = self.replay_events(mission_id, raw_since, types=raw_types)
+                cursor = raw_since
+                for event in events:
+                    cursor = max(cursor, int(event["seq"]))
+                    if not dedup.seen(str(event["event_id"])):
+                        await self._send(websocket, event)
+                subscription = {"types": types_set, "cursor": cursor}
+            elif cmd_type == "ping":
+                await self._send(websocket, {"kind": "pong", "request_id": request_id})
+            elif cmd_type == "approval.decision":
+                await complete_approval(command, request_id)
+            elif cmd_type in ("session.input", "session.interrupt"):
+                await self._send(
+                    websocket,
+                    self.build_error(
+                        request_id=request_id,
+                        code="DEPENDENCY_UNAVAILABLE",
+                        message=f"{cmd_type} requires execution broker (not yet available)",
+                        retryable=True,
+                    ),
+                )
+            else:
+                await self._send(
+                    websocket,
+                    self.build_error(
+                        request_id=request_id,
+                        code="VALIDATION_ERROR",
+                        message=f"unknown command type: {cmd_type!r}",
+                    ),
+                )
+
+        async def pump_live() -> None:
+            if subscription is None:
+                return
+            cursor = int(subscription["cursor"])
+            events = await asyncio.to_thread(self._events_after, mission_id, cursor)
+            types_set: set[str] | None = subscription["types"]
+            for event in events:
+                cursor = max(cursor, int(event["seq"]))
+                if types_set is not None and event["type"] not in types_set:
+                    continue
+                if not dedup.seen(str(event["event_id"])):
+                    await self._send(websocket, event)
+            subscription["cursor"] = cursor
+
+        recv_task: asyncio.Task[str] | None = None
         try:
+            recv_task = asyncio.create_task(websocket.receive_text())
             while True:
-                raw = await websocket.receive_text()
-                try:
-                    command = json.loads(raw)
-                except json.JSONDecodeError:
-                    await websocket.send_text(
-                        json.dumps(
+                done, _pending = await asyncio.wait({recv_task}, timeout=0.05)
+                if recv_task in done:
+                    try:
+                        raw = recv_task.result()
+                    except Exception:
+                        break
+                    if raw is None:
+                        break
+                    try:
+                        command = json.loads(raw)
+                    except json.JSONDecodeError:
+                        await self._send(
+                            websocket,
                             self.build_error(
                                 request_id="?",
                                 code="VALIDATION_ERROR",
                                 message="invalid JSON",
-                            )
+                            ),
                         )
-                    )
-                    continue
-
-                cmd_type = command.get("type", "")
-                request_id = command.get("request_id", "")
-
-                if cmd_type == "subscribe":
-                    since_seq = command.get("since_seq", 0)
-                    events = self.replay_events(mission_id, since_seq)
-                    dedup = self.make_deduplicator()
-                    for event in events:
-                        if not dedup.seen(event["event_id"]):
-                            await websocket.send_text(json.dumps(event))
-                    # live stream: read from Redis if available
-                    if sink is not None:
-                        for _id, fields in sink.xrange(
-                            f"{stream_prefix}:{mission_id}", start=f"{since_seq}-0"
-                        ):
-                            msg = json.loads(fields.get("message", "{}"))
-                            if not dedup.seen(msg.get("event_id", "")):
-                                await websocket.send_text(json.dumps(msg))
-
-                elif cmd_type == "ping":
-                    await websocket.send_text(
-                        json.dumps({"kind": "pong", "request_id": request_id})
-                    )
-
-                elif cmd_type == "approval.decision":
-                    message = self.handle_approval_decision(
-                        leader_id=str(credential.get("leader_id") or "leader"),
-                        request_id=str(request_id or "?"),
-                        command=command,
-                    )
-                    await websocket.send_text(json.dumps(message))
-                else:
-                    await websocket.send_text(
-                        json.dumps(
-                            self.build_error(
-                                request_id=request_id,
-                                code="VALIDATION_ERROR",
-                                message=f"unknown command type: {cmd_type!r}",
-                            )
-                        )
-                    )
+                    else:
+                        await handle_command(command)
+                    recv_task = asyncio.create_task(websocket.receive_text())
+                await pump_live()
         except Exception:
-            pass  # connection closed
+            pass  # connection closed / cancelled
+        finally:
+            if recv_task is not None:
+                recv_task.cancel()
+                with contextlib.suppress(BaseException):
+                    await recv_task
 
 
 class EventDeduplicator:

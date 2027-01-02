@@ -136,6 +136,13 @@ export function createFakeServer(): FakeServer {
       return jsonResponse(200, list);
     }
 
+    if (method === "POST" && path === "/auth/reauth") {
+      return jsonResponse(200, {
+        re_auth_token: "rea_test_token",
+        expires_at: "2026-01-01T00:05:00Z",
+      });
+    }
+
     const mMatch = path.match(/^\/api\/v1\/missions\/([^/]+)\/(.+)$/);
     if (mMatch) {
       const missionId = mMatch[1];
